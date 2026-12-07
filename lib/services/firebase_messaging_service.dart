@@ -12,42 +12,52 @@ class FirebaseMessagingService {
   static FlutterLocalNotificationsPlugin? _localNotifications;
 
   // Initialize Firebase Messaging
+  // Web'de yerel bildirim eklentisi yok ve getToken VAPID anahtarı ister;
+  // initialize() içindeki hatalar uygulamanın açılışını ENGELLEMEMELİ.
   static Future<void> initialize() async {
-    // Request permissions
-    NotificationSettings settings = await _messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-      provisional: false,
-    );
+    try {
+      // Request permissions
+      NotificationSettings settings = await _messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+        provisional: false,
+      );
 
-    if (settings.authorizationStatus == AuthorizationStatus.authorized) {
-      debugPrint('FCM permission granted');
-    } else if (settings.authorizationStatus == AuthorizationStatus.provisional) {
-      debugPrint('FCM provisional permission granted');
-    } else {
-      debugPrint('FCM permission denied');
-    }
+      if (settings.authorizationStatus == AuthorizationStatus.authorized) {
+        debugPrint('FCM permission granted');
+      } else if (settings.authorizationStatus == AuthorizationStatus.provisional) {
+        debugPrint('FCM provisional permission granted');
+      } else {
+        debugPrint('FCM permission denied');
+      }
 
-    // Initialize local notifications
-    await _initializeLocalNotifications();
+      // flutter_local_notifications has no web implementation — calling it
+      // throws MissingPluginException and would abort app startup on web.
+      if (!kIsWeb) {
+        await _initializeLocalNotifications();
+      }
 
-    // Get FCM token
-    await _saveFCMToken();
+      // Get FCM token
+      await _saveFCMToken();
 
-    // Listen for token refresh
-    _messaging.onTokenRefresh.listen((_) => _saveFCMToken());
+      // Listen for token refresh
+      _messaging.onTokenRefresh.listen((_) => _saveFCMToken());
 
-    // Handle foreground messages
-    FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
+      // Handle foreground messages
+      FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
 
-    // Handle notification taps when app is in background
-    FirebaseMessaging.onMessageOpenedApp.listen(_handleMessageOpenedApp);
+      // Handle notification taps when app is in background
+      FirebaseMessaging.onMessageOpenedApp.listen(_handleMessageOpenedApp);
 
-    // Handle initial message if app was terminated
-    RemoteMessage? initialMessage = await _messaging.getInitialMessage();
-    if (initialMessage != null) {
-      _handleMessageOpenedApp(initialMessage);
+      // Handle initial message if app was terminated
+      RemoteMessage? initialMessage = await _messaging.getInitialMessage();
+      if (initialMessage != null) {
+        _handleMessageOpenedApp(initialMessage);
+      }
+    } catch (e) {
+      // Bildirim altyapısı kurulamasa bile uygulama açılmaya devam eder.
+      debugPrint('FCM initialize failed (uygulama çalışmaya devam ediyor): $e');
     }
   }
 
@@ -92,7 +102,20 @@ class FirebaseMessagingService {
   // Save FCM token to Firestore
   static Future<void> _saveFCMToken() async {
     try {
-      String? token = await _messaging.getToken();
+      // Web'de getToken() VAPID anahtarı olmadan çalışmaz (Firebase Console →
+      // Cloud Messaging → Web Push certificates). Anahtar yoksa token alma,
+      // uygulamanın geri kalanı normal çalışsın.
+      const String vapidKey = String.fromEnvironment('FCM_VAPID_KEY');
+      String? token;
+      if (kIsWeb) {
+        if (vapidKey.isEmpty) {
+          debugPrint('Web FCM: FCM_VAPID_KEY tanımlı değil — web push token alınmadı');
+          return;
+        }
+        token = await _messaging.getToken(vapidKey: vapidKey);
+      } else {
+        token = await _messaging.getToken();
+      }
       if (token == null) return;
 
       User? user = _auth.currentUser;

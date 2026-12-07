@@ -38,12 +38,41 @@ const MIME: Record<string, string> = {
 
 function headersFor(filePath: string): Record<string, string> {
   const ext = filePath.slice(filePath.lastIndexOf(".")).toLowerCase();
+  const base = filePath.slice(filePath.lastIndexOf("/") + 1);
+  // Flutter'ın giriş noktaları ASLA uzun önbelleklenmemeli: yeni build
+  // yayınlandığında tarayıcı eski index.html / service worker'ı tutarsa
+  // kullanıcı güncellemeyi hiç görmez (ve eski asset hash'lerini ister).
+  const noCache =
+    base === "index.html" || base === "flutter_service_worker.js" || base === "version.json";
   return {
     "content-type": MIME[ext] ?? "application/octet-stream",
-    // short-lived cache so redeploys are picked up quickly
-    "cache-control": "public, max-age=300",
+    "cache-control": noCache ? "no-cache" : "public, max-age=3600, immutable",
+    "x-content-type-options": "nosniff",
   };
 }
+
+/** build/web henüz yokken (ilk Flutter derlemesi tamamlanmadan) gösterilen sayfa. */
+const PLACEHOLDER = `<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PetGuardian — yakında</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:#0b1210; color:#f7faf9;
+         font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; padding:24px; }
+  .card { max-width:560px; text-align:center; }
+  h1 { font-size:clamp(1.6rem,5vw,2.4rem); margin:0 0 12px; }
+  p { color:#a9bdb7; line-height:1.6; margin:0 0 20px; }
+  a { color:#4ade80; }
+  .badge { display:inline-block; font-size:.75rem; letter-spacing:.12em; text-transform:uppercase;
+           color:#4ade80; border:1px solid rgba(74,222,128,.35); border-radius:999px; padding:6px 14px; margin-bottom:18px; }
+</style></head>
+<body><div class="card">
+  <div class="badge">PetGuardian</div>
+  <h1>Web sürümü hazırlanıyor</h1>
+  <p>Uygulamanın web derlemesi henüz yayınlanmadı. Mobil sürümler ve diğer GNC ürünleri
+     <a href="https://gncinc.online">gncinc.online</a> üzerinde.</p>
+</div></body></html>`;
 
 Bun.serve({
   port: PORT,
@@ -72,10 +101,15 @@ Bun.serve({
       return new Response(file, { headers: headersFor(indexPath) });
     }
 
-    return new Response(
-      "PetGuardian web build not found. Run: flutter build web --release",
-      { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } },
-    );
+    // Derleme yok: geliştirici hatası yerine kullanıcıya düzgün bir sayfa göster.
+    return new Response(PLACEHOLDER, {
+      status: 503,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "retry-after": "600",
+      },
+    });
   },
 });
 
