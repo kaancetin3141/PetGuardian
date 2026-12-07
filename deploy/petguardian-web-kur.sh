@@ -91,36 +91,37 @@ fi
 REMOTE=$(git rev-parse FETCH_HEAD)
 SHORT=$(git rev-parse --short FETCH_HEAD)
 
-if [[ "$MODE" != "--force" && -f "$SHAF" && "$(cat "$SHAF")" == "$REMOTE" && -f "$WEB/index.html" ]]; then
-  say "[=] $SHORT zaten yayında — değişiklik yok"
-  exit 0
-fi
+# Dosyalar aynı olsa bile pm2 süreci yanlış olabilir (tam kurulum ecosystem'i
+# yeniden yazarsa 3006 tekrar mini-landing'e döner). Bu yüzden süreç kontrolü
+# HER çalıştırmada yapılır; cron 15 dakikada bir kendini onarır.
 
-# ---------- 2) atomik çıkarma ----------
-info "web dalı $SHORT indiriliyor"
-TMP=$(mktemp -d /tmp/pgweb.XXXXXX) || exit 1
-trap 'rm -rf "$TMP"' EXIT
-git archive FETCH_HEAD | tar -x -C "$TMP" || { err "arşiv açılamadı"; exit 1; }
-[[ -f "$TMP/index.html" ]] || { err "web dalında index.html yok — derleme bozuk"; exit 1; }
-grep -qiE 'flutter|main\.dart\.js' "$TMP/index.html" \
-  || { err "index.html Flutter derlemesine benzemiyor — yayınlanmadı"; exit 1; }
+deploy_files() {
+  info "web dalı $SHORT indiriliyor"
+  TMP=$(mktemp -d /tmp/pgweb.XXXXXX) || return 1
+  trap 'rm -rf "$TMP"' EXIT
+  git archive FETCH_HEAD | tar -x -C "$TMP" || { err "arşiv açılamadı"; return 1; }
+  [[ -f "$TMP/index.html" ]] || { err "web dalında index.html yok — derleme bozuk"; return 1; }
+  grep -qiE 'flutter|main\.dart\.js' "$TMP/index.html" \
+    || { err "index.html Flutter derlemesine benzemiyor — yayınlanmadı"; return 1; }
 
-mkdir -p "$APP/build"
-rm -rf "$APP/build/web.old"
-[[ -d "$WEB" ]] && mv "$WEB" "$APP/build/web.old"
-mv "$TMP" "$WEB"
-chmod -R a+rX "$WEB"
-mkdir -p "$(dirname "$SHAF")"
-printf '%s' "$REMOTE" >"$SHAF"
-ok "yayınlandı: $WEB ($SHORT)"
+  mkdir -p "$APP/build"
+  rm -rf "$APP/build/web.old"
+  [[ -d "$WEB" ]] && mv "$WEB" "$APP/build/web.old"
+  mv "$TMP" "$WEB"
+  chmod -R a+rX "$WEB"
+  mkdir -p "$(dirname "$SHAF")"
+  printf '%s' "$REMOTE" >"$SHAF"
+  ok "yayınlandı: $WEB ($SHORT)"
+}
 
-# ---------- 3) pm2: petguardian Flutter build'ini servis etsin ----------
-# Eski kurulumda bu süreç gnc-inc/mini-landing/petguardian.ts idi (3006'da
-# Flutter yerine tanıtım sayfası dönüyordu). Statik dosyalar diskten okunur;
-# süreç zaten doğruysa restart GEREKMEZ.
-if is_flutter_proc; then
-  info "pm2 süreci zaten $APP/server.ts çalıştırıyor"
-else
+ensure_proc() {
+  # Eski kurulumda bu süreç gnc-inc/mini-landing/petguardian.ts idi (3006'da
+  # Flutter yerine tanıtım sayfası dönüyordu). Statik dosyalar diskten okunur;
+  # süreç zaten doğruysa restart GEREKMEZ.
+  if is_flutter_proc; then
+    info "pm2 süreci zaten $APP/server.ts çalıştırıyor"
+    return 0
+  fi
   cat >"$ECOS" <<EOF
 module.exports = {
   apps: [{
@@ -136,10 +137,18 @@ module.exports = {
 EOF
   chmod 600 "$ECOS"
   pm2 delete petguardian >/dev/null 2>&1 || true
-  pm2 start "$ECOS" >/dev/null 2>&1 || { err "pm2 başlatamadı"; pm2 logs petguardian --lines 20 --nostream || true; exit 1; }
+  pm2 start "$ECOS" >/dev/null 2>&1 || { err "pm2 başlatamadı"; pm2 logs petguardian --lines 20 --nostream || true; return 1; }
   pm2 save >/dev/null 2>&1 || true
   ok "pm2 süreci Flutter sunucusuna çevrildi (:$PORT)"
+}
+
+if [[ "$MODE" != "--force" && -f "$SHAF" && "$(cat "$SHAF")" == "$REMOTE" && -f "$WEB/index.html" ]]; then
+  say "[=] $SHORT zaten yayında — dosyalar değişmedi"
+else
+  deploy_files || exit 1
 fi
+
+ensure_proc || exit 1
 
 # ---------- 4) doğrula ----------
 for _ in $(seq 1 15); do serve_ok && break; sleep 1; done
