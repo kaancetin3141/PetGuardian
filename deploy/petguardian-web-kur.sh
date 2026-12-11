@@ -25,7 +25,9 @@ LOG=/var/log/gnc-petguardian-web.log
 PORT=3006
 BRANCH=web
 MODE="${1:-}"
-BUN_BIN="$(command -v bun || echo /root/.bun/bin/bun)"
+# Sunucu Node ile çalışır (bun server.ts pm2 altında 3006'yı dinlemiyordu).
+NODE_BIN="$(command -v node || echo /usr/bin/node)"
+SERVER_JS="server.mjs"
 
 say() { [[ "$MODE" == "--sessiz" ]] || printf '%s\n' "$*"; }
 info() { say "$(printf '\033[36m[+] %s\033[0m' "$*")"; }
@@ -44,14 +46,14 @@ serve_ok() {
 # pm2'deki petguardian süreci bizim Flutter sunucumuz mu?
 is_flutter_proc() {
   pm2 jlist 2>/dev/null | grep -q '"name":"petguardian"' || return 1
-  pm2 jlist 2>/dev/null | node -e '
+  pm2 jlist 2>/dev/null | "$NODE_BIN" -e '
     let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
       try{
         const p=JSON.parse(s).find(x=>x.name==="petguardian");
         const cwd=(p&&p.pm2_env&&p.pm2_env.pm_cwd)||"";
         let args=(p&&p.pm2_env&&p.pm2_env.args)||"";
         if(Array.isArray(args)) args=args.join(" ");
-        const good = cwd===process.argv[1] && String(args).includes("server.ts");
+        const good = cwd===process.argv[1] && String(args).includes("server.mjs");
         process.exit(good?0:1);
       }catch{process.exit(1)}
     });' "$APP" >/dev/null 2>&1
@@ -71,7 +73,7 @@ durum() {
   if serve_ok; then ok ":$PORT → HTTP $code (Flutter build servis ediliyor)"
   elif [[ "$code" == "503" ]]; then warn ":$PORT → 503 (build yok, yer tutucu sayfa)"
   else warn ":$PORT → HTTP $code"; fi
-  if is_flutter_proc; then ok "pm2 süreci: Flutter sunucusu ($APP/server.ts)"
+  if is_flutter_proc; then ok "pm2 süreci: Flutter sunucusu ($APP/$SERVER_JS)"
   else warn "pm2 süreci: Flutter sunucusu DEĞİL (eski mini-landing olabilir)"; fi
 }
 
@@ -79,8 +81,7 @@ if [[ "$MODE" == "--kontrol" ]]; then durum; exit 0; fi
 
 [[ $EUID -eq 0 ]] || { err "root gerekli: sudo bash $0"; exit 1; }
 [[ -d "$APP/.git" ]] || { err "$APP bir git deposu değil"; exit 1; }
-[[ -x "$BUN_BIN" ]] || { err "bun bulunamadı ($BUN_BIN)"; exit 1; }
-
+[[ -x "$NODE_BIN" ]] || { err "node bulunamadı ($NODE_BIN)"; exit 1; }
 # ---------- 1) web dalını getir ----------
 cd "$APP" || exit 1
 if ! git fetch --depth 1 -q origin "$BRANCH" 2>/dev/null; then
@@ -119,7 +120,7 @@ ensure_proc() {
   # Flutter yerine tanıtım sayfası dönüyordu). Statik dosyalar diskten okunur;
   # süreç zaten doğruysa restart GEREKMEZ.
   if is_flutter_proc; then
-    info "pm2 süreci zaten $APP/server.ts çalıştırıyor"
+    info "pm2 süreci zaten $APP/$SERVER_JS çalıştırıyor"
     return 0
   fi
   cat >"$ECOS" <<EOF
@@ -127,8 +128,8 @@ module.exports = {
   apps: [{
     name: "petguardian",
     cwd: "$APP",
-    script: "$BUN_BIN",
-    args: "server.ts",
+    script: "$NODE_BIN",
+    args: "$SERVER_JS",
     interpreter: "none",
     max_memory_restart: "200M",
     env: { NODE_ENV: "production", PORT: "$PORT", HOSTNAME: "0.0.0.0" },
