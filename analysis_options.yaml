@@ -10,6 +10,10 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  errors:
+    # CI runs on the latest stable Flutter, which announces deprecations long
+    # before the replacement packages are required (material_ui, for example).
+    deprecated_member_use: ignore
   exclude:
     - build/**
     - "**/*.g.dart"

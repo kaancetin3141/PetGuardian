@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:petguardian/settings/map_screen.dart';
@@ -8,7 +7,6 @@ import 'package:geocoding/geocoding.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:http/http.dart' as http;
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -62,6 +60,11 @@ class _UpdatePetInformationState extends State<UpdatePetInformation> {
           .collection('pets')
           .doc(widget.randomNumber)
           .get();
+      final contact = await petDoc.reference
+          .collection('private')
+          .doc('contact')
+          .get();
+      if (!mounted) return;
 
       setState(() {
         _titleController.text = petDoc['title'];
@@ -73,11 +76,14 @@ class _UpdatePetInformationState extends State<UpdatePetInformation> {
         _chipController = petDoc['chip'];
         _typeController.text = petDoc['type'];
         _noteController.text = petDoc['note'];
-        _phoneNumberController.text = petDoc['phone'];
+        // Listings saved by older builds still carry the number themselves.
+        _phoneNumberController.text =
+            (contact.data()?['phone'] ?? petDoc.data()?['phone'])?.toString() ??
+                '';
         _selectedLocation = petDoc['location'];
         _imageUrl = petDoc['imagePath'];
         _serialNumber = petDoc['serialNumber'];
-        _placemark = petDoc['placemark'];
+        _placemark = petDoc.data()?['placemark'];
       });
     } catch (e) {
       debugPrint('Hayvan verilerini getirirken hata oluştu: $e');
@@ -430,7 +436,6 @@ class _UpdatePetInformationState extends State<UpdatePetInformation> {
 
       // Firestore'a yeni hayvan bilgilerini ekleme
       final timestamp = DateTime.now();
-      final addedBy = user.email ?? '';
 
       String? fullName;
       //if (user != null) {
@@ -440,19 +445,6 @@ class _UpdatePetInformationState extends State<UpdatePetInformation> {
           .get();
       fullName = userDoc['fullName'];
       //}
-
-      String? ipAddress;
-      try {
-        final response = await http
-            .get(Uri.parse('https://api.ipify.org?format=json'))
-            .timeout(const Duration(seconds: 5));
-        if (response.statusCode == 200) {
-          final data = json.decode(response.body);
-          ipAddress = data['ip']?.toString();
-        }
-      } catch (e) {
-        debugPrint('IP adresi alınırken hata oluştu: $e');
-      }
 
       final petData = {
         if (_imageUrl != null) 'imagePath': _imageUrl,
@@ -465,13 +457,14 @@ class _UpdatePetInformationState extends State<UpdatePetInformation> {
         'chip': _chipController,
         'type': _typeController.text,
         'note': _noteController.text,
-        'email': user.email ?? '',
-        'phone': phoneNumber,
+        // Clears the contact fields older builds stored on the listing.
+        'email': FieldValue.delete(),
+        'phone': FieldValue.delete(),
+        'addedBy': FieldValue.delete(),
+        'ipAddress': FieldValue.delete(),
         'timestamp': timestamp.toUtc(),
-        'addedBy': addedBy,
         'userUID': user.uid,
         'fullName': fullName ?? '',
-        'ipAddress': ipAddress ?? '',
         'location': _selectedLocation ?? '',
         'serialNumber': _serialNumber ?? '',
         'placemark': _placemark ?? '',
@@ -503,10 +496,15 @@ class _UpdatePetInformationState extends State<UpdatePetInformation> {
         }
       }
       // Update the existing pet document by its original ID.
-      await FirebaseFirestore.instance
+      final petRef = FirebaseFirestore.instance
           .collection('pets')
-          .doc(widget.randomNumber)
-          .set(petData, SetOptions(merge: true));
+          .doc(widget.randomNumber);
+      final batch = FirebaseFirestore.instance.batch();
+      batch.set(petRef, petData, SetOptions(merge: true));
+      batch.set(petRef.collection('private').doc('contact'), {
+        'phone': phoneNumber,
+      });
+      await batch.commit();
 
       if (!mounted) return;
       Navigator.pop(context);

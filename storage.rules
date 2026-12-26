@@ -33,17 +33,21 @@ service firebase.storage {
     // membership in the split id. Participants only — nobody else may read
     // private conversation media.
     match /chat_images/{conversationId}/{fileName} {
-      allow read, write: if request.auth != null
+      // Separate rules: a read has no `request.resource`, so sharing the
+      // upload check rejected every read.
+      allow read: if request.auth != null
+        && request.auth.uid in conversationId.split('_');
+      allow create: if request.auth != null
         && request.auth.uid in conversationId.split('_')
         && validImageUpload();
     }
 
     // Pet listing photos: the pets collection itself is readable by any
-    // signed-in user, so its images are too. Writes stay authenticated to
-    // keep anonymous buckets from being filled.
+    // signed-in user, so its images are too. The app always uploads under a new
+    // name, so nobody may replace an existing photo.
     match /pets_images/{fileName} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null && validImageUpload();
+      allow create: if request.auth != null && validImageUpload();
     }
 
     // Anything else is denied.

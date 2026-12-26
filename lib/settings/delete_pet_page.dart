@@ -217,26 +217,24 @@ class _DeletePetPageState extends State<DeletePetPage> {
 /// and tell the user instead of silently dropping the pet from the list.
 Future<bool> _deletePet(ImageInfo imageInfo) async {
   try {
-    // Firestore'dan hayvanı al
-    DocumentSnapshot docSnapshot = await FirebaseFirestore.instance
-        .collection('pets')
-        .doc(imageInfo.id)
-        .get();
+    final db = FirebaseFirestore.instance;
+    final petRef = db.collection('pets').doc(imageInfo.id);
+    final contactRef = petRef.collection('private').doc('contact');
+    final petData = (await petRef.get()).data();
+    final contact = (await contactRef.get()).data();
 
-    // Hayvanı "deleted_pets" koleksiyonuna taşı (kopyala)
-    Map<String, dynamic>? petData = docSnapshot.data() as Map<String, dynamic>?;
+    // Archive and removal succeed or fail together, so a dropped connection
+    // cannot leave the pet in both lists or in neither.
+    final batch = db.batch();
     if (petData != null) {
-      await FirebaseFirestore.instance
-          .collection('deleted_pets')
-          .doc(imageInfo.id)
-          .set(petData);
+      batch.set(db.collection('deleted_pets').doc(imageInfo.id), {
+        ...petData,
+        ...?contact,
+      });
     }
-
-    // Hayvanı "pets" koleksiyonundan sil
-    await FirebaseFirestore.instance
-        .collection('pets')
-        .doc(imageInfo.id)
-        .delete();
+    if (contact != null) batch.delete(contactRef);
+    batch.delete(petRef);
+    await batch.commit();
 
     debugPrint(
         'Hayvan silindi ve "deleted_pets" koleksiyonuna taşındı: ${imageInfo.title}');
@@ -254,7 +252,7 @@ Future<List<ImageInfo>> fetchUserImageDataFromFirestore() async {
     if (user != null) {
       var snapshot = await FirebaseFirestore.instance
           .collection('pets')
-          .where('email', isEqualTo: user.email)
+          .where('userUID', isEqualTo: user.uid)
           .get();
       for (var doc in snapshot.docs) {
         // Guard per document so one malformed pet cannot empty the whole list.
