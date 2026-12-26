@@ -62,13 +62,9 @@ async function run() {
     chip: 'CHIP123',
     type: 'Sokak',
     note: 'Sakin',
-    email: 'alice@example.com',
-    phone: '05550000000',
     timestamp: new Date(),
-    addedBy: 'alice-uid',
     userUID: 'alice-uid',
     fullName: 'Alice',
-    ipAddress: '1.2.3.4',
     location: 'Kadikoy',
   };
 
@@ -77,7 +73,7 @@ async function run() {
     assertFails(unauth.firestore().doc('users/alice-uid').get()));
   await check('user can create own profile', () =>
     assertSucceeds(aliceDb.doc('users/alice-uid').set({
-      email: 'alice@example.com', fullName: 'Alice', role: 'customer',
+      fullName: 'Alice', role: 'customer',
     })));
   await check('user cannot create another profile', () =>
     assertFails(aliceDb.doc('users/bob-uid').set({ fullName: 'Bob' })));
@@ -126,6 +122,18 @@ async function run() {
   await check('unauthenticated cannot read an FCM token', () =>
     assertFails(unauth.firestore().doc('users/alice-uid/private/fcm').get()));
 
+  await check('profile cannot carry an email or phone number', () =>
+    assertFails(testEnv.authenticatedContext('erin-uid').firestore()
+      .doc('users/erin-uid').set({ fullName: 'Erin', email: 'erin@example.com' })));
+  await check('user cannot add a phone number to the profile', () =>
+    assertFails(aliceDb.doc('users/alice-uid').update({ phoneNumber: '05550000000' })));
+  await check('user can save own contact details privately', () =>
+    assertSucceeds(aliceDb.doc('users/alice-uid/private/contact').set({
+      email: 'alice@example.com', phoneNumber: '05550000000',
+    })));
+  await check('another user cannot read private contact details', () =>
+    assertFails(bobDb.doc('users/alice-uid/private/contact').get()));
+
   console.log('\n== favorites (cross-user isolation) ==');
   await check('user can add own favorite', () =>
     assertSucceeds(aliceDb.doc('users/alice-uid/favorites/pet1').set({
@@ -159,6 +167,61 @@ async function run() {
     assertFails(bobDb.doc('pets/pet1').update({ title: 'stolen' })));
   await check('owner can delete own pet', () =>
     assertSucceeds(aliceDb.doc('pets/pet1').delete()));
+
+  console.log('\n== pets/private/contact (owner phone) ==');
+  const contactPath = 'pets/petC/private/contact';
+  await check('listing cannot carry a phone number', () =>
+    assertFails(aliceDb.doc('pets/petC').set({ ...petPayload, phone: '05550000000' })));
+  await check('listing cannot carry an IP address', () =>
+    assertFails(aliceDb.doc('pets/petC').set({ ...petPayload, ipAddress: '1.2.3.4' })));
+  await check('owner can create listing and contact in one batch', () => {
+    const batch = aliceDb.batch();
+    batch.set(aliceDb.doc('pets/petC'), petPayload);
+    batch.set(aliceDb.doc(contactPath), { phone: '05550000000' });
+    return assertSucceeds(batch.commit());
+  });
+  await check('owner can read own contact', () =>
+    assertSucceeds(aliceDb.doc(contactPath).get()));
+  await check('another user cannot read the contact', () =>
+    assertFails(bobDb.doc(contactPath).get()));
+  await check('another user cannot write the contact', () =>
+    assertFails(bobDb.doc(contactPath).set({ phone: '05551111111' })));
+  const contactApplication = {
+    petId: 'petC', applicantUID: 'bob-uid', ownerUID: 'alice-uid',
+    message: 'Merhaba', status: 'pending', createdAt: new Date(),
+  };
+  await check('pending applicant cannot read the contact', async () => {
+    await assertSucceeds(bobDb.doc('applications/petC_bob-uid').set(contactApplication));
+    await assertFails(bobDb.doc(contactPath).get());
+  });
+  await check('owner can list applications for the listing', () =>
+    assertSucceeds(aliceDb.collection('applications')
+      .where('petId', '==', 'petC').where('ownerUID', '==', 'alice-uid').get()));
+  await check('approved applicant can read the contact', async () => {
+    await assertSucceeds(aliceDb.doc('applications/petC_bob-uid').update({ status: 'approved' }));
+    await assertSucceeds(bobDb.doc(contactPath).get());
+  });
+  await check('approval by someone who is not the owner does not count', async () => {
+    const mallory = testEnv.authenticatedContext('mallory-uid').firestore();
+    await assertSucceeds(mallory.doc('applications/petC_mallory-uid').set({
+      ...contactApplication, applicantUID: 'mallory-uid', ownerUID: 'bob-uid',
+    }));
+    await assertSucceeds(bobDb.doc('applications/petC_mallory-uid').update({ status: 'approved' }));
+    await assertFails(mallory.doc(contactPath).get());
+  });
+  await check('owner can clear contact fields left by older builds', async () => {
+    await testEnv.withSecurityRulesDisabled((ctx) =>
+      ctx.firestore().doc('pets/petOld').set({ ...petPayload, phone: '05550000000' }));
+    await assertFails(aliceDb.doc('pets/petOld').update({ phone: '05552222222' }));
+    const { phone, ...cleaned } = { ...petPayload, phone: '' };
+    await assertSucceeds(aliceDb.doc('pets/petOld').set({ ...cleaned, title: 'Yeni' }));
+  });
+  await check('owner can delete listing and contact in one batch', () => {
+    const batch = aliceDb.batch();
+    batch.delete(aliceDb.doc(contactPath));
+    batch.delete(aliceDb.doc('pets/petC'));
+    return assertSucceeds(batch.commit());
+  });
 
   console.log('\n== deleted_pets (pet restore flow) ==');
   await testEnv.withSecurityRulesDisabled(async (ctx) => {

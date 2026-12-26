@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -9,7 +8,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -482,7 +480,6 @@ class _AddPetPageState extends State<AddPetPage> {
       final imageUrl = await storageRef.getDownloadURL();
 
       final timestamp = DateTime.now();
-      final addedBy = user.email ?? '';
 
       String? fullName;
       final userDoc = await FirebaseFirestore.instance
@@ -490,19 +487,6 @@ class _AddPetPageState extends State<AddPetPage> {
           .doc(user.uid)
           .get();
       fullName = userDoc.data()?['fullName']?.toString();
-
-      String? ipAddress;
-      try {
-        final response = await http
-            .get(Uri.parse('https://api.ipify.org?format=json'))
-            .timeout(const Duration(seconds: 5));
-        if (response.statusCode == 200) {
-          final data = json.decode(response.body) as Map<String, dynamic>?;
-          ipAddress = data?['ip']?.toString();
-        }
-      } catch (e) {
-        debugPrint('IP adresi alınırken hata oluştu: $e');
-      }
 
       final petData = {
         'serialNumber': randomNumber,
@@ -516,13 +500,9 @@ class _AddPetPageState extends State<AddPetPage> {
         'chip': _chipController,
         'type': _typeController.text.trim(),
         'note': _noteController.text.trim(),
-        'email': user.email ?? '',
-        'phone': _phoneNumberController.text.trim(),
         'timestamp': timestamp.toUtc(),
-        'addedBy': addedBy,
         'userUID': user.uid,
         'fullName': fullName ?? '',
-        'ipAddress': ipAddress ?? '',
         'location': _selectedLocation ?? '',
       };
 
@@ -562,10 +542,16 @@ class _AddPetPageState extends State<AddPetPage> {
       }
 
       // hayvanı firebaseye kaydet
-      await FirebaseFirestore.instance
-          .collection('pets')
-          .doc(randomNumber)
-          .set(petData);
+      // The phone number lives beside the listing, not in it: the listing is
+      // readable by every signed-in user.
+      final petRef =
+          FirebaseFirestore.instance.collection('pets').doc(randomNumber);
+      final batch = FirebaseFirestore.instance.batch();
+      batch.set(petRef, petData);
+      batch.set(petRef.collection('private').doc('contact'), {
+        'phone': _phoneNumberController.text.trim(),
+      });
+      await batch.commit();
 
       if (!mounted) return;
       navigator.pop();

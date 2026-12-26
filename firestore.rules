@@ -42,6 +42,7 @@ service cloud.firestore {
         && !('passwordHash' in request.resource.data)
         && !('fcmToken' in request.resource.data)
         && !('ip' in request.resource.data)
+        && !request.resource.data.keys().hasAny(['email', 'phoneNumber', 'location'])
         && (!('role' in request.resource.data) || request.resource.data.role == 'customer');
 
       allow update: if isSignedIn()
@@ -55,6 +56,12 @@ service cloud.firestore {
                ? isAdmin()
                : true
            )
+        // Contact details live in private/contact. Older profiles may still
+        // carry them: removing is allowed, adding or changing is not.
+        && !request.resource.data.diff(resource.data).addedKeys()
+             .hasAny(['email', 'phoneNumber', 'location'])
+        && !request.resource.data.diff(resource.data).changedKeys()
+             .hasAny(['email', 'phoneNumber', 'location'])
         && (request.auth.uid == userId || isAdmin());
 
       allow delete: if isAdmin();
@@ -66,8 +73,8 @@ service cloud.firestore {
         allow update: if false;
       }
 
-      // Owner-only device metadata (FCM push token). Nothing else may read
-      // or write here: a leaked token lets a third party address push
+      // Owner-only data: contact details and the FCM push token. Nothing else
+      // may read or write here: a leaked token lets a third party address push
       // notifications to this user's device.
       match /private/{docId} {
         allow read, write: if isSignedIn() && request.auth.uid == userId;
@@ -95,23 +102,61 @@ service cloud.firestore {
           && data.title.size() <= 200;
       }
 
-      // Signed-in users can browse pets (shelter/adoption lists). Kept behind auth
-      // because these documents carry the owner's email, phone and IP address.
+      function contactFields() {
+        return ['email', 'phone', 'ipAddress', 'addedBy'];
+      }
+
+      // Signed-in users can browse pets (shelter/adoption lists). The owner's
+      // contact details are kept in private/contact below, never in here.
       allow read: if isSignedIn();
 
       allow create: if isSignedIn()
         && validPet(request.resource.data)
+        && !request.resource.data.keys().hasAny(contactFields())
         && ownerOf(request.resource.data) == request.auth.uid;
 
 // The owner cannot reassign a pet to somebody else.
       allow update: if isSignedIn()
         && resource != null
         && validPet(request.resource.data)
+        // Older listings may still carry these: removing is allowed.
+        && !request.resource.data.diff(resource.data).addedKeys().hasAny(contactFields())
+        && !request.resource.data.diff(resource.data).changedKeys().hasAny(contactFields())
         && (ownerOf(resource.data) == request.auth.uid || isAdmin())
         && (ownerOf(request.resource.data) == ownerOf(resource.data) || isAdmin());
 
       allow delete: if isSignedIn()
         && (ownerOf(resource.data) == request.auth.uid || isAdmin());
+
+      // The owner's phone number: readable by the owner and by applicants the
+      // owner approved. The approval must come from the listing's real owner,
+      // because an applicant fills in `ownerUID` themselves.
+      match /private/contact {
+        function pet() {
+          return get(/databases/$(database)/documents/pets/$(petId)).data;
+        }
+        function application() {
+          return get(/databases/$(database)/documents/applications/$(petId + '_' + request.auth.uid)).data;
+        }
+
+        allow read: if isSignedIn()
+          && (pet().userUID == request.auth.uid
+              || isAdmin()
+              || (application().status == 'approved'
+                  && application().applicantUID == request.auth.uid
+                  && application().petId == petId
+                  && application().ownerUID == pet().userUID));
+
+        // getAfter: the listing and its contact are written in one batch.
+        allow create, update: if isSignedIn()
+          && getAfter(/databases/$(database)/documents/pets/$(petId)).data.userUID == request.auth.uid
+          && request.resource.data.keys().hasOnly(['phone'])
+          && request.resource.data.phone is string
+          && request.resource.data.phone.size() <= 20;
+
+        allow delete: if isSignedIn()
+          && (pet().userUID == request.auth.uid || isAdmin());
+      }
     }
 
     // ------------------------------------------------------------------

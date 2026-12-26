@@ -175,19 +175,27 @@ Future<bool> _restorePet(ImageInfo imageInfo) async {
         Map<String, dynamic>? petData =
             docSnapshot.data() as Map<String, dynamic>?;
 
+        final db = FirebaseFirestore.instance;
+        final batch = db.batch();
         if (petData != null) {
-          // Add the entire pet data to "pets" collection
-          await FirebaseFirestore.instance
-              .collection('pets')
-              .doc(imageInfo.id)
-              .set(petData);
+          // The archive is private to the owner; the restored listing is not,
+          // so the contact fields go back beside it.
+          final phone = petData['phone'];
+          final petRef = db.collection('pets').doc(imageInfo.id);
+          batch.set(petRef, {
+            for (final entry in petData.entries)
+              if (!const ['email', 'phone', 'addedBy', 'ipAddress']
+                  .contains(entry.key))
+                entry.key: entry.value,
+          });
+          if (phone != null) {
+            batch.set(petRef.collection('private').doc('contact'), {
+              'phone': phone,
+            });
+          }
         }
-
-        // Delete the pet from "deleted_pets" collection
-        await FirebaseFirestore.instance
-            .collection('deleted_pets')
-            .doc(imageInfo.id)
-            .delete();
+        batch.delete(db.collection('deleted_pets').doc(imageInfo.id));
+        await batch.commit();
 
         // Update the deletedImageList after restoring the pet
         if (!mounted) return false;

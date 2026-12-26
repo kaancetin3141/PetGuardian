@@ -149,20 +149,27 @@ class _SignupPageState extends State<SignupPage> {
         debugPrint('Konum bilgisini alırken hata oluştu: $e');
       }
 
-      await firestore.collection('users').doc(userCredential.user!.uid).set({
+      final userRef =
+          firestore.collection('users').doc(userCredential.user!.uid);
+      final batch = firestore.batch();
+      // Other users read the profile, so contact details stay out of it.
+      batch.set(userRef.collection('private').doc('contact'), {
         'email': email.trim().toLowerCase(),
+        'phoneNumber': phoneNumber.trim(),
+        'location': userLocation != null
+            ? GeoPoint(userLocation.latitude, userLocation.longitude)
+            : null,
+      });
+      batch.set(userRef, {
         'username': displayName.trim(),
         'acceptedTerms': _sozlesmeAccepted,
-        'phoneNumber': phoneNumber.trim(),
         'userUID': userCredential.user!.uid,
         'fullName': fullName.trim(),
         'createdAt': timestamp.toUtc(),
         'role': 'customer',
         'emailVerified': false,
-        'location': userLocation != null
-            ? GeoPoint(userLocation.latitude, userLocation.longitude)
-            : null,
       }, SetOptions(merge: true));
+      await batch.commit();
 
       if (!mounted) {
         return;

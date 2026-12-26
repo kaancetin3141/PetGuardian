@@ -101,7 +101,8 @@ Notes
 - Test payloads mirror literal writes in `lib/` (see `add_pet_page.dart`,
   `message_page.dart`, `notification_page.dart`). If a document shape changes,
   update both the rules and these tests together.
-- Pet documents embed the owner's `email`, `phone` and `ipAddress`. Reads are
-  restricted to signed-in users, but any signed-in user can still read another
-  user's pet documents. If that matters, move owner contact data into a
-  private collection or strip it from the shared `pets` documents.
+- Listings and profiles carry no contact details. The owner's phone number is in
+  `pets/{petId}/private/contact` (owner and approved applicants only); a user's
+  email, phone number and location are in `users/{uid}/private/contact`.
+- Documents written before this change still hold the old fields. They stay
+  readable until `tool/migrate-contact.mjs --apply` has been run once.

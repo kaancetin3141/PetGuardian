@@ -38,6 +38,10 @@ class _PetDetailPageState extends State<PetDetailPage> {
   // filed, then approved/declined by the owner or withdrawn by the
   // applicant; every transition is enforced by firestore.rules.
   bool _hasApplied = false;
+
+  // Only the owner and applicants the owner approved may read this; it stays
+  // empty for everyone else (see pets/{petId}/private in firestore.rules).
+  String _ownerPhone = '';
   bool _isSubmittingApplication = false;
 
   // Listing-review state: reviews/<petId>_<uid>, one per user per pet,
@@ -61,6 +65,23 @@ class _PetDetailPageState extends State<PetDetailPage> {
     _loadReportStatus();
     _loadApplicationStatus();
     _loadReviewStatus();
+    _loadOwnerPhone();
+  }
+
+  Future<void> _loadOwnerPhone() async {
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('pets')
+          .doc(widget.petId)
+          .collection('private')
+          .doc('contact')
+          .get();
+      final phone = doc.data()?['phone']?.toString() ?? '';
+      if (mounted) setState(() => _ownerPhone = phone);
+    } on FirebaseException catch (e) {
+      // permission-denied is the normal answer before an approval.
+      debugPrint('İletişim bilgisi okunamadı: ${e.code}');
+    }
   }
 
   /// Checks whether the signed-in user already applied for this pet, so the
@@ -442,6 +463,12 @@ Future<bool> toggleFavoriteStatus(
             stream: FirebaseFirestore.instance
                 .collection('applications')
                 .where('petId', isEqualTo: petId)
+                // The rules only allow a query that is limited to the owner's
+                // own applications.
+                .where(
+                  'ownerUID',
+                  isEqualTo: FirebaseAuth.instance.currentUser?.uid,
+                )
                 .orderBy('createdAt', descending: true)
                 .snapshots(),
             builder: (context, snapshot) {
@@ -1085,8 +1112,6 @@ Future<bool> toggleFavoriteStatus(
           String title = data['title']?.toString() ?? 'Bilgi yok';
           String gender = data['gender']?.toString() ?? 'Bilgi yok';
           String type = data['type']?.toString() ?? 'Bilgi yok';
-          String phone = data['phone']?.toString() ??
-              'Bilgi yok'; // Telefon numarasını alın
           String kinds = data['Kinds']?.toString() ??
               'Bilgi yok'; // Tür alın
           String adoption = data['adoption']?.toString() ??
@@ -1262,7 +1287,12 @@ Future<bool> toggleFavoriteStatus(
                         }
                       },
                     ),
-                    _buildInfoItem('Telefon Numarası', phone),
+                    _buildInfoItem(
+                      'Telefon Numarası',
+                      _ownerPhone.isEmpty
+                          ? 'Başvurunuz onaylanınca görünür'
+                          : _ownerPhone,
+                    ),
                     _buildInfoItem('Hayvan Türü', kinds),
                     const SizedBox(height: 12),
                     _buildHealthSection(
@@ -1273,22 +1303,9 @@ Future<bool> toggleFavoriteStatus(
                     const SizedBox(height: 12),
                     _buildReviewsSection(),
                     const SizedBox(height: 16),
-                    ElevatedButton(
+                    if (_ownerPhone.isNotEmpty) ElevatedButton(
                       onPressed: () async {
-                        // `phone` falls back to 'Bilgi yok' when the pet has no
-                        // number, which must not be dialled.
-                        if (phone.isEmpty || phone == 'Bilgi yok') {
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Bu ilan için telefon numarası yok.'),
-                              backgroundColor: Colors.red,
-                            ),
-                          );
-                          return;
-                        }
-
-                        final call = Uri(scheme: 'tel', path: phone);
+                        final call = Uri(scheme: 'tel', path: _ownerPhone);
                         var launched = false;
                         try {
                           launched = await launchUrl(call);
@@ -1301,7 +1318,7 @@ Future<bool> toggleFavoriteStatus(
                         // so the user can still dial it manually.
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Arama uygulaması açılamadı. Numara: $phone'),
+                            content: Text('Arama uygulaması açılamadı. Numara: $_ownerPhone'),
                             backgroundColor: Colors.red,
                           ),
                         );

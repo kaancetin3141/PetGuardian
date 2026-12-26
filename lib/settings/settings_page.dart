@@ -199,10 +199,19 @@ void _updateUserProfile(BuildContext context) async {
       .doc(currentUser?.uid)
       .get();
 
+  final contactDoc = await userDoc.reference
+      .collection('private')
+      .doc('contact')
+      .get();
+
   if (userDoc.exists) {
     String currentFullName = userDoc['fullName'] ?? '';
     String currentUsername = userDoc['username'] ?? '';
-    String currentPhoneNumber = userDoc['phoneNumber'] ?? '';
+    String currentPhoneNumber =
+        // Profiles saved by older builds still carry the number themselves.
+        (contactDoc.data()?['phoneNumber'] ?? userDoc.data()?['phoneNumber'])
+                ?.toString() ??
+            '';
 
     String newFullName = currentFullName;
     String newUsername = currentUsername;
@@ -291,14 +300,18 @@ final formKey = GlobalKey<FormState>();
                     await currentUser?.updateDisplayName(newFullName);
 
                     // Firestore'daki kullanıcı belgesini güncelleme
-                    await FirebaseFirestore.instance
-                        .collection('users')
-                        .doc(currentUser?.uid)
-                        .update({
+                    final batch = FirebaseFirestore.instance.batch();
+                    batch.update(userDoc.reference, {
                       'fullName': newFullName,
                       'username': newUsername,
-                      'phoneNumber': newPhoneNumber,
+                      'email': FieldValue.delete(),
+                      'phoneNumber': FieldValue.delete(),
+                      'location': FieldValue.delete(),
                     });
+                    batch.set(contactDoc.reference, {
+                      'phoneNumber': newPhoneNumber,
+                    }, SetOptions(merge: true));
+                    await batch.commit();
 
                     navigator.pop();
                     messenger.showSnackBar(const SnackBar(
