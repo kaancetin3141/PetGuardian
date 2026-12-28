@@ -243,10 +243,11 @@ allow update: if isSignedIn()
         };
       }
 
-      function validLine(p, items, i) {
+      // An unknown title makes the lookup fail, which denies the write. Look the
+      // price up once: a full cart is close to the 1000-expression limit.
+      function validLine(items, i) {
         return i >= items.size()
-          || (items[i].title in p
-              && items[i].unitPriceCents == p[items[i].title]
+          || (items[i].unitPriceCents == prices()[items[i].title]
               && items[i].quantity is int
               && items[i].quantity > 0
               && items[i].quantity <= 1000);
@@ -258,25 +259,24 @@ allow update: if isSignedIn()
 
       // Rules have no loops, so the lines are written out: one per product.
       function validOrder(data) {
-        let p = prices();
         let l = data.items;
         return data.userUID is string
           && data.userUID.size() > 0
           && l is list
           && l.size() > 0
           && l.size() <= 12
-          && validLine(p, l, 0)
-          && validLine(p, l, 1)
-          && validLine(p, l, 2)
-          && validLine(p, l, 3)
-          && validLine(p, l, 4)
-          && validLine(p, l, 5)
-          && validLine(p, l, 6)
-          && validLine(p, l, 7)
-          && validLine(p, l, 8)
-          && validLine(p, l, 9)
-          && validLine(p, l, 10)
-          && validLine(p, l, 11)
+          && validLine(l, 0)
+          && validLine(l, 1)
+          && validLine(l, 2)
+          && validLine(l, 3)
+          && validLine(l, 4)
+          && validLine(l, 5)
+          && validLine(l, 6)
+          && validLine(l, 7)
+          && validLine(l, 8)
+          && validLine(l, 9)
+          && validLine(l, 10)
+          && validLine(l, 11)
           && data.totalCents == lineCents(l, 0)
               + lineCents(l, 1)
               + lineCents(l, 2)
