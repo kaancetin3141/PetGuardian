@@ -122,6 +122,20 @@ async function run() {
   await check('unauthenticated cannot read an FCM token', () =>
     assertFails(unauth.firestore().doc('users/alice-uid/private/fcm').get()));
 
+  // The health book (lib/health/pet_health.dart) relies on these.
+  await check('owner can save and list the health book', async () => {
+    await assertSucceeds(aliceDb.doc('users/alice-uid/private/health_p').set({
+      kind: 'health', name: 'Pati', records: [], weights: [],
+    }));
+    await assertSucceeds(aliceDb.collection('users/alice-uid/private')
+      .where('kind', '==', 'health').get());
+  });
+  await check('nobody else can list or read the health book', async () => {
+    await assertFails(bobDb.collection('users/alice-uid/private')
+      .where('kind', '==', 'health').get());
+    await assertFails(bobDb.doc('users/alice-uid/private/health_p').get());
+  });
+
   await check('profile cannot carry an email or phone number', () =>
     assertFails(testEnv.authenticatedContext('erin-uid').firestore()
       .doc('users/erin-uid').set({ fullName: 'Erin', email: 'erin@example.com' })));
@@ -165,6 +179,13 @@ async function run() {
     assertSucceeds(aliceDb.doc('pets/pet1').update({ title: 'Fluffy II' })));
   await check('non-owner cannot update a pet', () =>
     assertFails(bobDb.doc('pets/pet1').update({ title: 'stolen' })));
+  await check('owner can publish a lost-pet notice and close it', async () => {
+    await assertSucceeds(aliceDb.doc('pets/lost1').set({
+      ...petPayload, listingType: 'lost', lostDate: '2026-12-28', found: false,
+    }));
+    await assertFails(bobDb.doc('pets/lost1').update({ found: true }));
+    await assertSucceeds(aliceDb.doc('pets/lost1').update({ found: true }));
+  });
   await check('owner can delete own pet', () =>
     assertSucceeds(aliceDb.doc('pets/pet1').delete()));
 

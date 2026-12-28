@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../stuff/app_network_image.dart';
 import '../stuff/formatters.dart';
+import '../stuff/lost_pet.dart';
 
 class PetDetailPage extends StatefulWidget {
   final String petId;
@@ -190,10 +191,12 @@ class _PetDetailPageState extends State<PetDetailPage> {
   Future<void> _shareListing({
     required String title,
     required String kinds,
+    String? lostText,
   }) async {
-    final text = 'PetGuardian ilanı: $title'
-        '${kinds.isNotEmpty && kinds != 'Bilgi yok' ? ' ($kinds)' : ''} '
-        '— PetGuardian uygulamasından detaylara bakabilirsiniz.';
+    final text = lostText ??
+        'PetGuardian ilanı: $title'
+            '${kinds.isNotEmpty && kinds != 'Bilgi yok' ? ' ($kinds)' : ''} '
+            '— PetGuardian uygulamasından detaylara bakabilirsiniz.';
     try {
       await SharePlus.instance.share(ShareParams(text: text));
     } catch (e) {
@@ -202,6 +205,29 @@ class _PetDetailPageState extends State<PetDetailPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('İlan metni panoya kopyalandı.')),
+      );
+    }
+  }
+
+  /// Marks this lost-pet notice as found, or puts it back on the feed.
+  Future<void> _setFound(bool found) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await FirebaseFirestore.instance
+          .collection('pets')
+          .doc(widget.petId)
+          .update({LostPet.foundField: found});
+      if (!mounted) return;
+      setState(() {});
+      messenger.showSnackBar(SnackBar(
+        content: Text(found
+            ? 'Çok sevindik! İlan artık ana sayfada görünmüyor.'
+            : 'İlan yeniden yayında.'),
+      ));
+    } catch (e) {
+      debugPrint('Kayıp ilanı güncellenemedi: $e');
+      messenger.showSnackBar(
+        const SnackBar(content: Text('İlan güncellenemedi. Tekrar deneyin.')),
       );
     }
   }
@@ -1105,6 +1131,8 @@ Future<bool> toggleFavoriteStatus(
           );
         } else {
           var data = snapshot.data!.data()!;
+          final isLost = LostPet.isLost(data);
+          final isFound = LostPet.isFound(data);
           String serialNumber = data['serialNumber']?.toString() ?? 'Bilgi yok';
           String age = data['age']?.toString() ?? 'Bilgi yok';
           String recipientUID = data['userUID']?.toString() ?? 'Bilgi yok';
@@ -1128,24 +1156,10 @@ Future<bool> toggleFavoriteStatus(
 
           return Scaffold(
             appBar: AppBar(
-              title: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.pets,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  SizedBox(width: 12),
-                  Text(
-                    'Evcil Hayvan Bilgileri',
-                    style: TextStyle(color: Theme.of(context).colorScheme.primary),
-                  ),
-                  SizedBox(width: 12),
-                  Icon(
-                    Icons.pets,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ],
+              // Three actions share the bar, so the title has to be short.
+              title: Text(
+                isLost ? 'Kayıp İlanı' : 'İlan',
+                style: TextStyle(color: Theme.of(context).colorScheme.primary),
               ),
               leading: Container(
                 margin: const EdgeInsets.all(8),
@@ -1168,7 +1182,11 @@ Future<bool> toggleFavoriteStatus(
                     Icons.share,
                     color: Theme.of(context).colorScheme.primary,
                   ),
-                  onPressed: () => _shareListing(title: title, kinds: kinds),
+                  onPressed: () => _shareListing(
+                    title: title,
+                    kinds: kinds,
+                    lostText: isLost && !isFound ? LostPet.shareText(data) : null,
+                  ),
                 ),
                 IconButton(
                   icon: AnimatedScale(
@@ -1221,13 +1239,20 @@ Future<bool> toggleFavoriteStatus(
               backgroundColor: Colors.transparent,
               elevation: 0,
             ),
+            // Scrolls: photo, facts, health and actions do not fit on a phone.
             body: Center(
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
 
+                    if (isLost)
+                      _LostBanner(
+                        text: isFound ? 'Bulundu' : LostPet.describe(data),
+                        note: data['note']?.toString() ?? '',
+                        found: isFound,
+                      ),
                     _buildInfoItem('Seri Numarası', serialNumber),
                     Container(
                       width: 200,
@@ -1290,7 +1315,9 @@ Future<bool> toggleFavoriteStatus(
                     _buildInfoItem(
                       'Telefon Numarası',
                       _ownerPhone.isEmpty
-                          ? 'Başvurunuz onaylanınca görünür'
+                          ? isLost
+                              ? 'Mesaj göndererek ulaşın'
+                              : 'Başvurunuz onaylanınca görünür'
                           : _ownerPhone,
                     ),
                     _buildInfoItem('Hayvan Türü', kinds),
@@ -1300,8 +1327,10 @@ Future<bool> toggleFavoriteStatus(
                       chip: chip,
                       vaccine: vaccine,
                     ),
-                    const SizedBox(height: 12),
-                    _buildReviewsSection(),
+                    if (!isLost) ...[
+                      const SizedBox(height: 12),
+                      _buildReviewsSection(),
+                    ],
                     const SizedBox(height: 16),
                     if (_ownerPhone.isNotEmpty) ElevatedButton(
                       onPressed: () async {
@@ -1363,7 +1392,20 @@ Future<bool> toggleFavoriteStatus(
                         ],
                       ),
                     ),
-                    if (recipientUID !=
+                    if (isLost) ...[
+                      // Nothing to adopt or to review on a lost-pet notice.
+                      if (recipientUID ==
+                          FirebaseAuth.instance.currentUser?.uid) ...[
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          onPressed: () => _setFound(!isFound),
+                          icon: Icon(isFound ? Icons.replay : Icons.check),
+                          label: Text(isFound
+                              ? 'Yeniden yayına al'
+                              : 'Bulundu olarak işaretle'),
+                        ),
+                      ],
+                    ] else if (recipientUID !=
                         (FirebaseAuth.instance.currentUser?.uid ?? '')) ...[
                       const SizedBox(height: 16),
                       FilledButton.icon(
@@ -1571,6 +1613,51 @@ Future<bool> toggleFavoriteStatus(
       scheme.surfaceContainerHighest,
       scheme.onSurfaceVariant,
       Icons.help_outline
+    );
+  }
+}
+
+/// Headline of a lost-pet notice.
+class _LostBanner extends StatelessWidget {
+  const _LostBanner({
+    required this.text,
+    required this.note,
+    required this.found,
+  });
+
+  final String text;
+  final String note;
+  final bool found;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final ink = found ? scheme.onSecondaryContainer : scheme.onErrorContainer;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: found ? scheme.secondaryContainer : scheme.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: ink,
+            ),
+          ),
+          if (note.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(note, textAlign: TextAlign.center, style: TextStyle(color: ink)),
+          ],
+        ],
+      ),
     );
   }
 }

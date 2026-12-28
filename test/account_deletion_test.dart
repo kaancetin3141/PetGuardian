@@ -11,6 +11,7 @@ void main() {
     await put('users/me', {'photoURL': 'https://files/avatar'});
     await put('users/me/private/contact', {'phoneNumber': '1'});
     await put('users/me/private/fcm', {'token': 't'});
+    await put('users/me/private/health_p', {'kind': 'health'});
     await put('users/me/favorites/p9', {'petId': 'p9'});
     await put('users/other', {'fullName': 'Other'});
     await put('pets/mine', {'userUID': 'me', 'imagePath': 'https://files/pet'});
@@ -37,6 +38,7 @@ void main() {
       'users/me',
       'users/me/private/contact',
       'users/me/private/fcm',
+      'users/me/private/health_p',
       'users/me/favorites/p9',
       'pets/mine',
       'pets/mine/private/contact',
