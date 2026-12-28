@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import './caregiver_list.dart';
 import './home_page.dart';
 import './shop_page.dart';
 import './account_page.dart';
@@ -25,10 +26,6 @@ class _RentPageState extends State<RentPage> {
     {'Image': 'images/animal_shelter/kirik-kuyruk.jpg','ad':'\nKirikkuyruk.com: Sokak Hayvanları Portalı', 'yer': 'İstanbul'},
     {'Image': 'images/animal_shelter/haydos.png','ad':'\nHayvan Dostları Derneği', 'yer': 'Muğla'},
     {'Image': 'images/animal_shelter/ciglirehabilitasyon.jpg','ad':'\nŞişli Belediyesi Hayvan Kısırlaştırma ve \nRehabilitasyon Merkezi ', 'yer': 'İstanbul'},
-
-  ];
-  List<Map<String, dynamic>> bireyselList = [
-    {'Image': 'images/animal_shelter/image.jpg','ad':' Derya Bilgin', 'yas': '28','deneyim':'\nEvcil Hayvan bakıcılığı konusunda bir deneyime \nsahip değilim.','özet':'\nKöpeklere sevgi konusunda bir zaafım var. \n Önem verdiğim 2 husus olarak bakacağım \nköpeklerin mutlu, iyi bakılmış \nve sağlıklı olmaları\nBakım süreci boyunca sahipleriyle iletişimde\nkalarak birbirimize karşılıklı güveni sağlayarak\nhizmet vermekteyim ','num':'5301341340'},
 
   ];
   List<Map<String, dynamic>> veterinerList = [
@@ -244,36 +241,6 @@ Future<void> sendFormData() async {
                                   children: [
                                     Text('Barınak Adı: ${barinak['ad']}'),
                                     Text('Konumu: ${barinak['yer']}'),
-                                    const SizedBox(width: 20),
-                                    IconButton(
-                                      onPressed: () {
-                                        debugPrint('${barinak['ad']} kiralamak için seçildi.');
-
-                                        showDialog(
-                                          context: context,
-                                          builder: (BuildContext context) {
-                                            return AlertDialog(
-                                              title: const Text(
-                                                  'Bakıcı Kiralama İşlemi'),
-                                              content: Text(
-                                                  '${barinak['ad']} kiralamak için seçildi. \nİlgili kişiler sizinle email yoluyla iletişim kuracaktır.'),
-                                              actions: <Widget>[
-                                                TextButton(
-                                                  onPressed: () {
-                                                    Navigator.of(context)
-                                                        .pop();
-                                                  },
-                                                  child: const Text('Tamam'),
-                                                ),
-                                              ],
-                                            );
-                                          },
-                                        );
-                                      },
-
-                                      icon: Icon(Icons.add, color: Theme.of(context).colorScheme.primary),
-                                    ),
-
                                     const SizedBox(height: 5),
 
                                   ],
@@ -285,52 +252,7 @@ Future<void> sendFormData() async {
                         ),
                     ],
                   ),
-                if (isBireyselSelected )
-                  Column(
-                    children: [
-                      for (var bireysel in bireyselList)
-                        Column(
-                          children: [
-                            Row(
-                              children: [
-                                Image.asset(bireysel['Image'],height:110,width: 100),
-
-                                const SizedBox(width: 10),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Adı Soyadı: ${bireysel['ad']}'),
-
-                                    Text('Yaşı: ${bireysel['yas']}'),
-                                    Text('Evcil Hayvan Bakıcılık Deneyimi: ${bireysel['deneyim']}'),
-                                    Text('Kısaca Özet: ${bireysel['özet']}'),
-                                    Text('Telefon Numarası: ${bireysel['num']}'),
-                                    const SizedBox(width: 8),
-                                    ElevatedButton(
-                                      onPressed: () {
-                                        _dialNumber(
-                                          bireysel['ad']?.toString() ?? '',
-                                          bireysel['num']?.toString() ?? '',
-                                        );
-                                      },
-
-
-                                      child:  Icon(Icons.phone,color: Theme.of(context).colorScheme.primary),
-
-                                    ),
-
-
-                                    const SizedBox(height: 20,),
-
-                                  ],
-                                ),
-
-                              ],
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
+                if (isBireyselSelected) CaregiverList(onCall: _dialNumber),
                 if (isVeterinerSelected )
                   Column(
                     children: [

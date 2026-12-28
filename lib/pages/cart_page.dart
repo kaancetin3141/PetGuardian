@@ -111,19 +111,28 @@ class _CartPageState extends State<CartPage> {
 
     setState(() => _isPlacingOrder = true);
 
+    // The same product added twice becomes one line: firestore.rules checks
+    // each line against the price list and accepts at most twelve lines.
+    final lines = <String, Map<String, dynamic>>{};
+    for (int i = 0; i < widget.productList.length; i++) {
+      final product = widget.productList[i];
+      final line = lines.putIfAbsent(
+        product.title,
+        () => {
+          'title': product.title,
+          'imagePath': product.imagePath,
+          'unitPriceCents': (product.price * 100).round(),
+          'quantity': 0,
+        },
+      );
+      line['quantity'] = (line['quantity'] as int) + productQuantities[i];
+    }
+
     final orderRef = _db.collection('orders').doc();
     try {
       await orderRef.set({
         'userUID': uid,
-        'items': <Map<String, dynamic>>[
-          for (int i = 0; i < widget.productList.length; i++)
-            {
-              'title': widget.productList[i].title,
-              'imagePath': widget.productList[i].imagePath,
-              'unitPriceCents': (widget.productList[i].price * 100).round(),
-              'quantity': productQuantities[i],
-            },
-        ],
+        'items': lines.values.toList(),
         'totalCents': _totalCents,
         'currency': 'TRY',
         // No payment provider is wired up yet; the order waits for fulfilment.

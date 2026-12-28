@@ -101,6 +101,20 @@ void main() {
       expect(find.textContaining('Siparişiniz oluşturuldu'), findsOneWidget);
     });
 
+    testWidgets('the same product twice becomes one line', (tester) async {
+      final firestore = FakeFirebaseFirestore();
+      await pumpCart(tester, firestore, [product('Tasma', 99.99), product('Tasma', 99.99)]);
+
+      await tester.tap(find.text('Siparişi Onayla'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Onayla'));
+      await tester.pumpAndSettle();
+
+      final order = (await firestore.collection('orders').get()).docs.single.data();
+      expect((order['items'] as List).cast<Map>().single['quantity'], 2);
+      expect(order['totalCents'], 19998);
+    });
+
     testWidgets('quantities are stored per line item', (tester) async {
       final firestore = FakeFirebaseFirestore();
       await pumpCart(tester, firestore, [product('Tasma', 99.99)]);

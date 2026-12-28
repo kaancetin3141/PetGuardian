@@ -421,15 +421,19 @@ class _UpdatePetInformationState extends State<UpdatePetInformation> {
 
     try {
       // Upload the image file to Firebase Storage and get the image URL
+      final metadata = SettableMetadata(
+        contentType: 'image/png',
+        customMetadata: {'owner': FirebaseAuth.instance.currentUser!.uid},
+      );
       if (_imageBytes != null) {
         final fileName = '${DateTime.now().millisecondsSinceEpoch}.png';
         final storageRef = FirebaseStorage.instance.ref().child('pets_images').child(fileName);
-        await storageRef.putData(_imageBytes!, SettableMetadata(contentType: 'image/png'));
+        await storageRef.putData(_imageBytes!, metadata);
         _imageUrl = await storageRef.getDownloadURL();
       } else if (_imageFile != null) {
         final fileName = '${DateTime.now().millisecondsSinceEpoch}.png';
         final storageRef = FirebaseStorage.instance.ref().child('pets_images').child(fileName);
-        final uploadTask = storageRef.putFile(_imageFile!);
+        final uploadTask = storageRef.putFile(_imageFile!, metadata);
         final snapshot = await uploadTask.whenComplete(() => null);
         _imageUrl = await snapshot.ref.getDownloadURL();
       }

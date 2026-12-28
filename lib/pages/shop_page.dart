@@ -15,7 +15,8 @@ class ShopPage extends StatefulWidget {
 
 /// The single source of truth for the catalog. `shop_page` renders it and the
 /// chat's product-card sharing sends entries from it, so the two can never
-/// drift apart.
+/// drift apart. `firestore.rules` repeats these prices to check orders; a test
+/// fails when the two differ.
 const List<ProductInfo> kProductCatalog = [
   ProductInfo('images/shop_images/product1.jpg', 'PetGuardian Tasma', 99.99),
   ProductInfo(

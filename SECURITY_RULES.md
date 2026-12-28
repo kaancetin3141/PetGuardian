@@ -63,13 +63,19 @@ Key rule highlights
   Updates may only touch `isRead` / `readAt`.
 - `/messages/{conversationId}`: participants only; clients cannot delete, and
   `participants` cannot be rewritten once the conversation exists.
+- `/caregivers/{caregiverId}`: approved caregivers (`name`, `city`, `about`,
+  `phone`). Signed-in users read, only an admin writes.
+- Account deletion: users can delete their own profile, sent messages,
+  applications and reviews. Orders and reports stay.
 - `/messages/{conversationId}/chats/{messageId}`: `senderUID` must equal the
   authenticated user and `recipientUID` must not. Updates are limited to
   `isRead` / `readAt` via `diff().affectedKeys()`, so a participant cannot
   rewrite somebody else's message body.
 - `/orders/{orderId}`: written by `cart_page.dart` when the customer confirms a
-  purchase. `userUID` must be the buyer, `items` must be non-empty and
-  `totalCents` must be a non-negative integer. Buyers can read their own orders
+  purchase. `userUID` must be the buyer, `status` must be `pending_payment`,
+  every line must match the price list in `firestore.rules` and `totalCents`
+  must equal the sum of the lines. The price list repeats `kProductCatalog`, so
+  change both together and deploy the rules with the app. Buyers can read their own orders
   only; they can update `status` / `cancelledReason` but never `items` or
   `totalCents`, and cannot delete an order. Money is stored as integer cents, not
   a floating point total.
