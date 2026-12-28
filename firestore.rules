@@ -64,7 +64,8 @@ service cloud.firestore {
              .hasAny(['email', 'phoneNumber', 'location'])
         && (request.auth.uid == userId || isAdmin());
 
-      allow delete: if isAdmin();
+      // The owner deletes it when closing their account.
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
 
       // favorites is a subcollection of the user (see pet_detail_page.dart).
       match /favorites/{petId} {
@@ -224,13 +225,70 @@ allow update: if isSignedIn()
     // 'pending_payment' until an operator fulfils it.
     // ------------------------------------------------------------------
     match /orders/{orderId} {
+      // Same prices as kProductCatalog in shop_page.dart, in kuruş.
+      function prices() {
+        return {
+          'PetGuardian Tasma': 9999,
+          'Perfect Köpek maması': 19099,
+          'Reflex Köpek Maması': 12599,
+          'Pedigre': 7099,
+          'Pro Plan': 10599,
+          'Croque': 29999,
+          'Hills Köpek Maması': 10999,
+          'Goody Köpek Maması': 21099,
+          'Reflex Set': 30099,
+          'Whiskas': 28099,
+          'Hills Sciene Plan': 13099,
+          'Mera Kedi Maması': 15999
+        };
+      }
+
+      function validLine(p, items, i) {
+        return i >= items.size()
+          || (items[i].title in p
+              && items[i].unitPriceCents == p[items[i].title]
+              && items[i].quantity is int
+              && items[i].quantity > 0
+              && items[i].quantity <= 1000);
+      }
+
+      function lineCents(items, i) {
+        return i >= items.size() ? 0 : items[i].unitPriceCents * items[i].quantity;
+      }
+
+      // Rules have no loops, so the lines are written out: one per product.
       function validOrder(data) {
+        let p = prices();
+        let l = data.items;
         return data.userUID is string
           && data.userUID.size() > 0
-          && data.items is list
-          && data.items.size() > 0
-          && data.totalCents is int
-          && data.totalCents >= 0;
+          && l is list
+          && l.size() > 0
+          && l.size() <= 12
+          && validLine(p, l, 0)
+          && validLine(p, l, 1)
+          && validLine(p, l, 2)
+          && validLine(p, l, 3)
+          && validLine(p, l, 4)
+          && validLine(p, l, 5)
+          && validLine(p, l, 6)
+          && validLine(p, l, 7)
+          && validLine(p, l, 8)
+          && validLine(p, l, 9)
+          && validLine(p, l, 10)
+          && validLine(p, l, 11)
+          && data.totalCents == lineCents(l, 0)
+              + lineCents(l, 1)
+              + lineCents(l, 2)
+              + lineCents(l, 3)
+              + lineCents(l, 4)
+              + lineCents(l, 5)
+              + lineCents(l, 6)
+              + lineCents(l, 7)
+              + lineCents(l, 8)
+              + lineCents(l, 9)
+              + lineCents(l, 10)
+              + lineCents(l, 11);
       }
 
       // A signed-in customer reads their own orders; listing everyone else is
@@ -239,6 +297,7 @@ allow update: if isSignedIn()
 
       allow create: if isSignedIn()
         && validOrder(request.resource.data)
+        && request.resource.data.status == 'pending_payment'
         && request.resource.data.userUID == request.auth.uid;
 
       // Fulfilment staff only. The customer must not be able to mark their
@@ -334,7 +393,9 @@ allow update: if isParticipantOf(resource.data)
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['isRead', 'readAt']);
 
-        allow delete: if false;
+        // Account deletion removes the user's own messages.
+        allow delete: if isParticipant()
+          && resource.data.senderUID == request.auth.uid;
       }
     }
 
@@ -448,9 +509,9 @@ allow update: if isParticipantOf(resource.data)
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['status', 'resolvedAt', 'resolvedBy', 'moderatorNote']);
 
-      // Applications are part of the adoption audit trail; clients never
-      // delete them.
-      allow delete: if false;
+      // Account deletion removes the applicant's own applications.
+      allow delete: if isSignedIn()
+        && resource.data.applicantUID == request.auth.uid;
     }
 
     // ------------------------------------------------------------------
@@ -458,8 +519,8 @@ allow update: if isParticipantOf(resource.data)
     //
     // Listing reviews ("Değerlendirme"). The document id is
     // <petId>_<authorUid>, so "one review per user per pet" is structural.
-    // Reviews are immutable once filed; nobody can edit or delete them from
-    // a client (moderation happens out of band).
+    // Reviews are immutable once filed; only account deletion removes the
+    // author's own reviews (moderation happens out of band).
     // ------------------------------------------------------------------
     match /reviews/{reviewId} {
       function validReview(data) {
@@ -484,7 +545,19 @@ allow update: if isParticipantOf(resource.data)
       allow create: if isSignedIn() && validReview(request.resource.data);
 
       allow update: if false;
-      allow delete: if false;
+      allow delete: if isSignedIn()
+        && resource.data.authorUID == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // caregivers/{id}
+    //
+    // Approved caregivers shown on rent_page.dart. An admin adds them after
+    // checking the application form.
+    // ------------------------------------------------------------------
+    match /caregivers/{caregiverId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
     }
 
     // ------------------------------------------------------------------

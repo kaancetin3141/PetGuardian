@@ -468,13 +468,17 @@ class _AddPetPageState extends State<AddPetPage> {
           .ref()
           .child('pets_images')
           .child('$randomNumber.jpg');
+      final metadata = SettableMetadata(
+        contentType: 'image/jpeg',
+        customMetadata: {'owner': user.uid},
+      );
       if (kIsWeb && _imageBytes != null) {
         await storageRef.putData(
           _imageBytes!,
-          SettableMetadata(contentType: 'image/jpeg'),
+          metadata,
         );
       } else if (_imageFile != null) {
-        await storageRef.putFile(_imageFile!);
+        await storageRef.putFile(_imageFile!, metadata);
       }
 
       final imageUrl = await storageRef.getDownloadURL();

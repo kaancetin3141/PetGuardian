@@ -1,7 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
+import 'package:petguardian/auth/login_page.dart';
 import 'package:petguardian/pages/account_page.dart';
+import 'package:petguardian/services/account_deletion.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import './favorite_pet_popup.dart';
 
@@ -79,6 +83,18 @@ class SettingsPage extends StatelessWidget {
                 backgroundColor: Theme.of(context).colorScheme.primary,
               ),
               child: const Text('Geri Dön'),
+            ),
+            const SizedBox(height: 32),
+            TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                barrierDismissible: false,
+                builder: (_) => const _DeleteAccountDialog(),
+              ),
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+              ),
+              child: const Text('Hesabımı Sil'),
             ),
           ],
         ),
@@ -348,3 +364,120 @@ void _seeFavoritePets(BuildContext context) {
   );
 }
 
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _delete() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final navigator = Navigator.of(context);
+
+    try {
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(
+          email: user.email!,
+          password: _password.text,
+        ),
+      );
+    } on FirebaseAuthException catch (e) {
+      debugPrint('Hesap silme doğrulaması başarısız: ${e.code}');
+      _fail(e.code == 'network-request-failed'
+          ? 'Bağlantı kurulamadı. Tekrar deneyin.'
+          : 'Şifre hatalı.');
+      return;
+    }
+
+    try {
+      await deleteAccountData(
+        FirebaseFirestore.instance,
+        user.uid,
+        deleteFile: (url) async {
+          try {
+            await FirebaseStorage.instance.refFromURL(url).delete();
+          } on FirebaseException catch (e) {
+            // Files from older builds carry no owner, so only an admin can
+            // remove them. That must not block deleting the account.
+            debugPrint('Dosya silinemedi: ${e.code}');
+          }
+        },
+      );
+      await user.delete();
+      await (await SharedPreferences.getInstance()).clear();
+    } catch (e) {
+      debugPrint('Hesap silinemedi: $e');
+      _fail('Hesap tamamen silinemedi. Tekrar deneyin.');
+      return;
+    }
+    navigator.pushAndRemoveUntil(
+      MaterialPageRoute(builder: (context) => const LoginPage()),
+      (route) => false,
+    );
+  }
+
+  void _fail(String message) {
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = message;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Hesabımı Sil'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Profilin, ilanların, gönderdiğin mesajlar, başvuruların ve '
+            'değerlendirmelerin kalıcı olarak silinir. Sipariş ve şikayet '
+            'kayıtları saklanır. Bu işlem geri alınamaz.',
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _password,
+            obscureText: true,
+            enabled: !_busy,
+            decoration: InputDecoration(
+              labelText: 'Şifren',
+              errorText: _error,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: const Text('Vazgeç'),
+        ),
+        TextButton(
+          onPressed: _busy ? null : _delete,
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.error,
+          ),
+          child: Text(_busy ? 'Siliniyor…' : 'Kalıcı Olarak Sil'),
+        ),
+      ],
+    );
+  }
+}

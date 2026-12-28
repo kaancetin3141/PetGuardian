@@ -262,7 +262,7 @@ async function run() {
   const orderPayload = {
     userUID: 'alice-uid',
     items: [
-      { title: 'Tasma', imagePath: 'images/shop_images/product1.jpg', unitPriceCents: 9999, quantity: 2 },
+      { title: 'PetGuardian Tasma', imagePath: 'images/shop_images/product1.jpg', unitPriceCents: 9999, quantity: 2 },
     ],
     totalCents: 19998,
     currency: 'TRY',
@@ -277,6 +277,28 @@ async function run() {
     assertFails(aliceDb.collection('orders').doc('o3').set({ ...orderPayload, items: [] })));
   await check('order with a negative total is rejected', () =>
     assertFails(aliceDb.collection('orders').doc('o4').set({ ...orderPayload, totalCents: -1 })));
+  await check('order with a made-up total is rejected', () =>
+    assertFails(aliceDb.collection('orders').doc('o5').set({ ...orderPayload, totalCents: 1 })));
+  await check('order with a made-up unit price is rejected', () =>
+    assertFails(aliceDb.collection('orders').doc('o6').set({
+      ...orderPayload, items: [{ ...orderPayload.items[0], unitPriceCents: 1 }], totalCents: 2,
+    })));
+  await check('order for an unknown product is rejected', () =>
+    assertFails(aliceDb.collection('orders').doc('o7').set({
+      ...orderPayload, items: [{ ...orderPayload.items[0], title: 'Bedava' }],
+    })));
+  await check('order cannot be created as already paid', () =>
+    assertFails(aliceDb.collection('orders').doc('o8').set({ ...orderPayload, status: 'paid' })));
+  await check('order with every product is accepted', () => {
+    const catalog = [...fs.readFileSync('./lib/pages/shop_page.dart', 'utf8')
+      .matchAll(/ProductInfo\(\s*'([^']+)',\s*'([^']+)',\s*([\d.]+)\)/g)];
+    const items = catalog.map(([, imagePath, title, price]) =>
+      ({ title, imagePath, unitPriceCents: Math.round(price * 100), quantity: 3 }));
+    if (items.length !== 12) throw new Error(`expected 12 products, found ${items.length}`);
+    return assertSucceeds(aliceDb.collection('orders').doc('o9').set({
+      ...orderPayload, items, totalCents: items.reduce((sum, i) => sum + i.unitPriceCents * 3, 0),
+    }));
+  });
   await check('user can read own order', () =>
     assertSucceeds(aliceDb.doc('orders/o1').get()));
   await check('user cannot read another user order', () =>
@@ -684,6 +706,51 @@ async function run() {
   await check('sending works again after unblocking', () =>
     assertSucceeds(aliceDb.collection('messages/alice_bob/chats').doc('mb3')
       .set(messagePayload)));
+
+  console.log('\n== caregivers ==');
+  await check('signed-in user can list caregivers', () =>
+    assertSucceeds(aliceDb.collection('caregivers').orderBy('name').get()));
+  await check('user cannot add a caregiver', () =>
+    assertFails(aliceDb.doc('caregivers/c1').set({ name: 'Alice', phone: '05001112233' })));
+  await check('admin can add a caregiver', () =>
+    assertSucceeds(testEnv.authenticatedContext('admin-uid', { admin: true }).firestore()
+      .doc('caregivers/c1').set({ name: 'Ayşe', phone: '05001112233' })));
+
+  console.log('\n== account deletion ==');
+  const dave = testEnv.authenticatedContext('dave-uid').firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.doc('users/dave-uid').set({ fullName: 'Dave' });
+    await db.doc('messages/alice_dave').set({ participants: ['alice-uid', 'dave-uid'], lastMessage: 'x' });
+    await db.doc('messages/alice_dave/chats/d1').set({ participants: ['alice-uid', 'dave-uid'], senderUID: 'dave-uid' });
+    await db.doc('messages/alice_dave/chats/a1').set({ participants: ['alice-uid', 'dave-uid'], senderUID: 'alice-uid' });
+    await db.doc('applications/petZ_dave-uid').set({ applicantUID: 'dave-uid', ownerUID: 'alice-uid', status: 'approved' });
+    await db.doc('reviews/petZ_dave-uid').set({ authorUID: 'dave-uid', ownerUID: 'alice-uid' });
+    await db.doc('blocks/dave-uid_bob-uid').set({ blockerUID: 'dave-uid', blockedUID: 'bob-uid' });
+  });
+  await check('user can find and delete own messages', async () => {
+    const sent = await assertSucceeds(
+      dave.collection('messages/alice_dave/chats').where('senderUID', '==', 'dave-uid').get());
+    if (sent.size !== 1) throw new Error(`expected 1 message, found ${sent.size}`);
+    await assertSucceeds(sent.docs[0].ref.delete());
+  });
+  await check('user cannot delete the other side s messages', () =>
+    assertFails(dave.doc('messages/alice_dave/chats/a1').delete()));
+  await check('user can clear the conversation preview', () =>
+    assertSucceeds(dave.doc('messages/alice_dave').update({ lastMessage: '', lastMessageType: 'text' })));
+  for (const [collection, field] of [['applications', 'applicantUID'], ['reviews', 'authorUID'], ['blocks', 'blockerUID']]) {
+    await check(`another user cannot delete someone s ${collection}`, () =>
+      assertFails(bobDb.doc(`${collection}/${collection === 'blocks' ? 'dave-uid_bob-uid' : 'petZ_dave-uid'}`).delete()));
+    await check(`user can find and delete own ${collection}`, async () => {
+      const own = await assertSucceeds(dave.collection(collection).where(field, '==', 'dave-uid').get());
+      if (own.size !== 1) throw new Error(`expected 1 document, found ${own.size}`);
+      await assertSucceeds(own.docs[0].ref.delete());
+    });
+  }
+  await check('user cannot delete another profile', () =>
+    assertFails(bobDb.doc('users/dave-uid').delete()));
+  await check('user can delete own profile', () =>
+    assertSucceeds(dave.doc('users/dave-uid').delete()));
 
   await testEnv.cleanup();
 

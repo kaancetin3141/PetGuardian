@@ -1535,7 +1535,10 @@ class _MessagePageState extends State<MessagePage> {
       final bytes = await image.readAsBytes();
       final TaskSnapshot snapshot = await storageRef.putData(
         bytes,
-        SettableMetadata(contentType: 'image/jpeg'),
+        SettableMetadata(
+          contentType: 'image/jpeg',
+          customMetadata: {'owner': widget.currentUserUID},
+        ),
       );
       final String downloadUrl = await snapshot.ref.getDownloadURL();
 
