@@ -225,29 +225,18 @@ allow update: if isSignedIn()
     // 'pending_payment' until an operator fulfils it.
     // ------------------------------------------------------------------
     match /orders/{orderId} {
-      // Same prices as kProductCatalog in shop_page.dart, in kuruş.
-      function prices() {
-        return {
-          'PetGuardian Tasma': 9999,
-          'Perfect Köpek maması': 19099,
-          'Reflex Köpek Maması': 12599,
-          'Pedigre': 7099,
-          'Pro Plan': 10599,
-          'Croque': 29999,
-          'Hills Köpek Maması': 10999,
-          'Goody Köpek Maması': 21099,
-          'Reflex Set': 30099,
-          'Whiskas': 28099,
-          'Hills Sciene Plan': 13099,
-          'Mera Kedi Maması': 15999
-        };
+      // Same products and prices as kProductCatalog in shop_page.dart, in
+      // kuruş. One pattern instead of a map: a full cart checked against a map
+      // goes over the limit of 1000 expressions per request.
+      function inCatalog(item) {
+        return (item.title + '=' + string(item.unitPriceCents)).matches(
+            'PetGuardian Tasma=9999|Perfect Köpek maması=19099|Reflex Köpek Maması=12599|Pedigre=7099|Pro Plan=10599|Croque=29999|Hills Köpek Maması=10999|Goody Köpek Maması=21099|Reflex Set=30099|Whiskas=28099|Hills Sciene Plan=13099|Mera Kedi Maması=15999');
       }
 
-      // An unknown title makes the lookup fail, which denies the write. Look the
-      // price up once: a full cart is close to the 1000-expression limit.
       function validLine(items, i) {
         return i >= items.size()
-          || (items[i].unitPriceCents == prices()[items[i].title]
+          || (inCatalog(items[i])
+              && items[i].unitPriceCents is int
               && items[i].quantity is int
               && items[i].quantity > 0
               && items[i].quantity <= 1000);
