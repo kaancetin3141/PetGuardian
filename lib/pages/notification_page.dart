@@ -5,6 +5,7 @@ import 'package:petguardian/pages/messages/chat_list_page.dart';
 import 'package:petguardian/pages/shop_page.dart';
 import 'package:petguardian/pages/pet_detail_page.dart';
 import 'package:petguardian/stuff/formatters.dart';
+import 'package:petguardian/stuff/art3d.dart';
 
 class NotificationPage extends StatefulWidget {
   const NotificationPage({super.key});
@@ -116,16 +117,12 @@ class _NotificationPageState extends State<NotificationPage> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              Icons.notifications_none,
-              size: 64,
-              color: Theme.of(context).colorScheme.primary,
-            ),
+            child: const Art3D('zil'),
           ),
           const SizedBox(height: 24),
           Text(

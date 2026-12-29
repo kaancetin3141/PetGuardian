@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../pages/home_page.dart';
 import 'signup_page.dart';
 import '../services/firebase_messaging_service.dart';
+import 'package:petguardian/stuff/art3d.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -233,7 +234,12 @@ class _LoginPageState extends State<LoginPage> {
                   Icon(Icons.pets, color: Theme.of(context).colorScheme.primary),
                 ],
               ),
-              SizedBox(height: 100.0),
+              const SizedBox(height: 24),
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [Art3D('kopek', size: 130), Art3D('kedi', size: 130)],
+              ),
+              const SizedBox(height: 24),
               Text(
                 'HOŞGELDİNİZ',
                 style: TextStyle(

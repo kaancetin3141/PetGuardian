@@ -3,6 +3,7 @@ import 'package:petguardian/stuff/formatters.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:petguardian/stuff/art3d.dart';
 
 /// Cached profile of the other participant in a conversation.
 class _UserInfo {
@@ -351,16 +352,12 @@ class _ChatListPageState extends State<ChatListPage> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              Icons.chat_bubble_outline,
-              size: 64,
-              color: Theme.of(context).colorScheme.primary,
-            ),
+            child: const Art3D('mesaj'),
           ),
           const SizedBox(height: 24),
           Text(

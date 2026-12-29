@@ -605,7 +605,7 @@ class _AddPetPageState extends State<AddPetPage> {
       navigator.pop();
       messenger.showSnackBar(
         const SnackBar(
-          content: Text('İlan yayınlandı 🐾'),
+          content: Text('İlan yayınlandı'),
           backgroundColor: Colors.green,
         ),
       );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:petguardian/stuff/art3d.dart';
 
 /// A network image that degrades instead of throwing.
 ///
@@ -56,7 +57,13 @@ class AppNetworkImage extends StatelessWidget {
               width: 20,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
-          : Icon(placeholderIcon, color: colors.onSurfaceVariant),
+          : placeholderIcon == Icons.pets
+              ? const FractionallySizedBox(
+                  widthFactor: 0.6,
+                  heightFactor: 0.6,
+                  child: Art3D('pati', size: double.infinity),
+                )
+              : Icon(placeholderIcon, color: colors.onSurfaceVariant),
     );
   }
 }
