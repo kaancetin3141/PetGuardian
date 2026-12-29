@@ -9,6 +9,7 @@ import '../stuff/app_network_image.dart';
 import '../stuff/formatters.dart';
 import '../stuff/lost_pet.dart';
 import 'adoption_form.dart';
+import 'application_compare_page.dart';
 
 class PetDetailPage extends StatefulWidget {
   final String petId;
@@ -449,6 +450,11 @@ Future<bool> toggleFavoriteStatus(
                 );
               }
               final docs = snapshot.data?.docs ?? const [];
+              final comparable = [
+                for (final doc in docs)
+                  if (doc.data()['status'] != 'withdrawn')
+                    AdoptionApplication.fromData(doc.id, doc.data()),
+              ];
               return SizedBox(
                 height: 480,
                 child: Column(
@@ -464,6 +470,23 @@ Future<bool> toggleFavoriteStatus(
                         ),
                       ),
                     ),
+                    if (comparable.length > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: FilledButton.tonalIcon(
+                          onPressed: () => Navigator.of(sheetContext).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ApplicationComparePage(
+                                applications: comparable,
+                                loadName: _applicantName,
+                                onResolve: _resolveApplication,
+                              ),
+                            ),
+                          ),
+                          icon: const Icon(Icons.compare_arrows),
+                          label: const Text('Yan yana karşılaştır'),
+                        ),
+                      ),
                     Expanded(
                       child: docs.isEmpty
                           ? Center(
@@ -493,7 +516,7 @@ Future<bool> toggleFavoriteStatus(
                                             Expanded(
                                               child: Text(message),
                                             ),
-                                            _applicationStatusChip(status, scheme),
+                                            ApplicationStatusChip(status),
                                           ],
                                         ),
                                         if (phone.isNotEmpty) ...[
@@ -560,7 +583,14 @@ Future<bool> toggleFavoriteStatus(
     );
   }
 
-  Future<void> _resolveApplication(String docId, String status) async {
+  Future<String> _applicantName(String uid) async {
+    final doc =
+        await FirebaseFirestore.instance.collection('users').doc(uid).get();
+    return doc.data()?['fullName']?.toString() ?? '';
+  }
+
+  /// Returns whether the new status was saved.
+  Future<bool> _resolveApplication(String docId, String status) async {
     try {
       await FirebaseFirestore.instance
           .collection('applications')
@@ -574,31 +604,12 @@ Future<bool> toggleFavoriteStatus(
         status == 'approved' ? 'Başvuru onaylandı.' : 'Başvuru reddedildi.',
         ok: true,
       );
+      return true;
     } catch (e) {
       debugPrint('Başvuru güncellenemedi: $e');
       _showReportSnack('Başvuru güncellenemedi.', ok: false);
+      return false;
     }
-  }
-
-  Widget _applicationStatusChip(String status, ColorScheme scheme) {
-    final (String label, Color bg, Color fg) = switch (status) {
-      'pending' => ('Bekliyor', scheme.tertiaryContainer, scheme.onTertiaryContainer),
-      'approved' => ('Onaylandı', scheme.primaryContainer, scheme.onPrimaryContainer),
-      'declined' => ('Reddedildi', scheme.errorContainer, scheme.onErrorContainer),
-      'withdrawn' => ('Geri çekildi', scheme.surfaceContainerHighest, scheme.onSurfaceVariant),
-      _ => (status, scheme.surfaceContainerHighest, scheme.onSurfaceVariant),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(fontSize: 11, color: fg),
-      ),
-    );
   }
 
   /// Checks whether the signed-in user already reviewed this pet, so the
