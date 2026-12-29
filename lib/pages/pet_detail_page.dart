@@ -8,6 +8,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../stuff/app_network_image.dart';
 import '../stuff/formatters.dart';
 import '../stuff/lost_pet.dart';
+import 'adoption_form.dart';
 
 class PetDetailPage extends StatefulWidget {
   final String petId;
@@ -368,71 +369,14 @@ Future<bool> toggleFavoriteStatus(
     required String petTitle,
     required String ownerUID,
   }) async {
-    final messageController = TextEditingController();
-    final phoneController = TextEditingController();
-
-    final confirmed = await showDialog<bool>(
+    final answers = await showDialog<AdoptionAnswers>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('Sahiplenme Başvurusu'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$petTitle için sahiplendirme başvurusu gönderin. '
-                  'İlan sahibi başvurunuzu onaylayabilir veya reddedebilir.',
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: messageController,
-                  maxLength: 1000,
-                  maxLines: 4,
-                  onChanged: (_) => setDialogState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Neden uygun bir yuva olursunuz?',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: phoneController,
-                  keyboardType: TextInputType.phone,
-                  maxLength: 11,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(11),
-                  ],
-                  decoration: const InputDecoration(
-                    labelText: 'Telefon (opsiyonel)',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Vazgeç'),
-            ),
-            FilledButton(
-              onPressed: messageController.text.trim().isEmpty
-                  ? null
-                  : () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Başvuruyu Gönder'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => AdoptionFormDialog(petTitle: petTitle),
     );
-
-    if (confirmed != true || !mounted) return;
+    if (answers == null || !mounted) return;
     await _submitApplication(
-      message: messageController.text.trim(),
-      phone: phoneController.text.trim(),
+      message: answers.toMessage(),
+      phone: answers.phone,
       petTitle: petTitle,
       ownerUID: ownerUID,
     );
@@ -547,11 +491,7 @@ Future<bool> toggleFavoriteStatus(
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             Expanded(
-                                              child: Text(
-                                                message,
-                                                maxLines: 3,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
+                                              child: Text(message),
                                             ),
                                             _applicationStatusChip(status, scheme),
                                           ],
@@ -932,8 +872,11 @@ Future<bool> toggleFavoriteStatus(
                   ),
                   const Spacer(),
                   if (avg > 0)
+                    Icon(Icons.star_rounded, size: 18, color: Colors.amber[800]),
+                  if (avg > 0) const SizedBox(width: 2),
+                  if (avg > 0)
                     Text(
-                      '★ ${avg.toStringAsFixed(1)}',
+                      avg.toStringAsFixed(1),
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,

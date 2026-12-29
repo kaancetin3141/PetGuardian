@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../stuff/feed_filter.dart' show kFeedSpeciesOptions;
 import 'pet_health.dart';
 import 'weight_chart.dart';
+import 'package:petguardian/stuff/art3d.dart';
 
 String _formatDay(DateTime date) =>
     DateFormat('d MMMM yyyy', 'tr_TR').format(date);
@@ -89,7 +90,7 @@ class _HealthBookPageState extends State<HealthBookPage> {
           }
           if (pets.isEmpty) {
             return const _Message(
-              icon: Icons.medical_information_outlined,
+              art: 'saglik',
               text: 'Hayvanınızı ekleyin. Aşı, parazit ilacı ve muayene '
                   'tarihlerini burada tutun. Bu bilgileri yalnızca siz '
                   'görürsünüz.',
@@ -376,9 +377,10 @@ class _DueChip extends StatelessWidget {
 }
 
 class _Message extends StatelessWidget {
-  const _Message({required this.icon, required this.text});
+  const _Message({this.icon = Icons.pets, this.art, required this.text});
 
   final IconData icon;
+  final String? art;
   final String text;
 
   @override
@@ -388,7 +390,10 @@ class _Message extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 56, color: Theme.of(context).colorScheme.primary),
+              if (art case final name?)
+                Art3D(name, size: 150)
+              else
+                Icon(icon, size: 56, color: Theme.of(context).colorScheme.primary),
               const SizedBox(height: 16),
               Text(text, textAlign: TextAlign.center),
             ],

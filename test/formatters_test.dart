@@ -71,10 +71,10 @@ void main() {
 
   group('messageTypeLabel', () {
     test('describes every known non-text type', () {
-      expect(AppFormatters.messageTypeLabel('image'), '📷 Fotoğraf');
-      expect(AppFormatters.messageTypeLabel('location'), '📍 Konum paylaşıldı');
-      expect(AppFormatters.messageTypeLabel('pet_card'), '🐾 Hayvan kartı paylaşıldı');
-      expect(AppFormatters.messageTypeLabel('product_card'), '🛍️ Ürün kartı paylaşıldı');
+      expect(AppFormatters.messageTypeLabel('image'), 'Fotoğraf');
+      expect(AppFormatters.messageTypeLabel('location'), 'Konum paylaşıldı');
+      expect(AppFormatters.messageTypeLabel('pet_card'), 'Hayvan kartı paylaşıldı');
+      expect(AppFormatters.messageTypeLabel('product_card'), 'Ürün kartı paylaşıldı');
     });
 
     test('falls back for unknown types', () {

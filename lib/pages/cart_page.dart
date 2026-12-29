@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import './shop_page.dart';
+import 'package:petguardian/stuff/art3d.dart';
 
 class CartPage extends StatefulWidget {
   final List<ProductInfo> productList;
@@ -455,7 +456,7 @@ class _CartPageState extends State<CartPage> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.shopping_cart_outlined, size: 64, color: scheme.onSurfaceVariant),
+          const Art3D('sepet', size: 150),
           const SizedBox(height: 16),
           const Text(
             'Sepetiniz boş',

@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../pages/pet_detail_page.dart';
 import '../stuff/app_network_image.dart';
+import 'package:petguardian/stuff/art3d.dart';
 
 class FavoritePetPopup extends StatefulWidget {
   const FavoritePetPopup({super.key});
@@ -68,11 +69,7 @@ class _FavoritePetPopupState extends State<FavoritePetPopup> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    Icons.favorite_border,
-                    size: 64,
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  const Art3D('kalpler', size: 150),
                   const SizedBox(height: 16),
                   Text(
                     'Henüz favori hayvanınız yok',

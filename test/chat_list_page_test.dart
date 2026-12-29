@@ -46,7 +46,7 @@ void main() {
       expect(find.text('Mert Demir'), findsOneWidget);
       expect(find.text('Merhaba Ayşe'), findsOneWidget);
       // image messages show the type label, not the raw text
-      expect(find.text('📷 Fotoğraf'), findsOneWidget);
+      expect(find.text('Fotoğraf'), findsOneWidget);
     });
 
     testWidgets('shows the unread badge for the conversation with unread', (tester) async {

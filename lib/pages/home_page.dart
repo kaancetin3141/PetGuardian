@@ -15,6 +15,7 @@ import '../stuff/app_network_image.dart';
 import '../stuff/feed_filter.dart';
 import '../stuff/lost_pet.dart';
 import '../stuff/saved_search_store.dart';
+import 'package:petguardian/stuff/art3d.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -456,6 +457,12 @@ class _HomePageState extends State<HomePage> {
                               (species) => Padding(
                                 padding: const EdgeInsets.only(right: 6),
                                 child: ChoiceChip(
+                                  avatar: switch (Art3D.forSpecies(species)) {
+                                    final String art => Art3D(art, size: 24),
+                                    null => null,
+                                  },
+                                  showCheckmark:
+                                      Art3D.forSpecies(species) == null,
                                   label: Text(species),
                                   selected: _selectedSpecies == species,
                                   onSelected: (_) {
@@ -726,6 +733,7 @@ class _HomePageState extends State<HomePage> {
       content = _buildStatusView(
         context,
         icon: isSearching ? Icons.search_off : Icons.pets,
+        art: isSearching ? null : 'pati',
         title: isSearching ? 'Sonuç bulunamadı' : 'Henüz ilan yok',
         message: isSearching
             ? 'Seçili filtrelerle eşleşen bir pet bulunamadı. Aramayı veya tür seçimini değiştirmeyi deneyin.'
@@ -868,6 +876,7 @@ class _HomePageState extends State<HomePage> {
   Widget _buildStatusView(
     BuildContext context, {
     required IconData icon,
+    String? art,
     required String title,
     required String message,
     String? buttonLabel,
@@ -889,7 +898,9 @@ class _HomePageState extends State<HomePage> {
                 color: scheme.primaryContainer,
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 56, color: scheme.onPrimaryContainer),
+              child: art == null
+                  ? Icon(icon, size: 56, color: scheme.onPrimaryContainer)
+                  : Art3D(art),
             ),
             const SizedBox(height: 24),
             Text(

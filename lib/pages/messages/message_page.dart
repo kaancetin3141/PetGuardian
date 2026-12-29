@@ -16,6 +16,7 @@ import 'package:petguardian/services/firebase_messaging_service.dart';
 import 'package:petguardian/stuff/formatters.dart';
 import '../../settings/map_screen.dart';
 import '../../stuff/app_network_image.dart';
+import 'package:petguardian/stuff/art3d.dart';
 
 class ChatMessage {
   final String id;
@@ -699,16 +700,12 @@ class _MessagePageState extends State<MessagePage> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              Icons.chat_bubble_outline,
-              size: 64,
-              color: Theme.of(context).colorScheme.primary,
-            ),
+            child: const Art3D('mesaj'),
           ),
           const SizedBox(height: 24),
           Text(
@@ -984,8 +981,8 @@ class _MessagePageState extends State<MessagePage> {
           Expanded(
             child: Text(
               coords == null
-                  ? '📍 Konum paylaşıldı'
-                  : '📍 ${coords.$1.toStringAsFixed(5)}, '
+                  ? 'Konum paylaşıldı'
+                  : '${coords.$1.toStringAsFixed(5)}, '
                       '${coords.$2.toStringAsFixed(5)}',
               style: TextStyle(
                 fontSize: 14,
@@ -1223,7 +1220,7 @@ class _MessagePageState extends State<MessagePage> {
             Icon(Icons.shopping_bag, color: Colors.orange, size: 24),
             const SizedBox(width: 8),
             Text(
-              '🛍️ Ürün kartı paylaşıldı',
+              'Ürün kartı paylaşıldı',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
@@ -1543,7 +1540,7 @@ class _MessagePageState extends State<MessagePage> {
       final String downloadUrl = await snapshot.ref.getDownloadURL();
 
       await _sendMessage(
-        messageText: '📷 Fotoğraf',
+        messageText: 'Fotoğraf',
         type: 'image',
         mediaUrl: downloadUrl,
       );

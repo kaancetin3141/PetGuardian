@@ -48,13 +48,13 @@ class AppFormatters {
   static String messageTypeLabel(String type) {
     switch (type) {
       case 'image':
-        return '📷 Fotoğraf';
+        return 'Fotoğraf';
       case 'location':
-        return '📍 Konum paylaşıldı';
+        return 'Konum paylaşıldı';
       case 'pet_card':
-        return '🐾 Hayvan kartı paylaşıldı';
+        return 'Hayvan kartı paylaşıldı';
       case 'product_card':
-        return '🛍️ Ürün kartı paylaşıldı';
+        return 'Ürün kartı paylaşıldı';
       default:
         return 'Mesaj';
     }
