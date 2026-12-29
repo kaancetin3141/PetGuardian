@@ -68,7 +68,7 @@ Future<void> deleteAccountData(
   await removeAll(user.collection('favorites'));
 
   await removeFile((await user.get()).data()?['photoURL']);
-  await user.collection('private').doc('contact').delete();
-  await user.collection('private').doc('fcm').delete();
+  // Contact details, the push token and the health book.
+  await removeAll(user.collection('private'));
   await user.delete();
 }

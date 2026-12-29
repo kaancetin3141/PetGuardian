@@ -13,6 +13,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../stuff/app_network_image.dart';
 import '../stuff/feed_filter.dart';
+import '../stuff/lost_pet.dart';
 import '../stuff/saved_search_store.dart';
 
 class HomePage extends StatefulWidget {
@@ -36,6 +37,7 @@ class _HomePageState extends State<HomePage> {
   // Feed filtering / sorting (see stuff/feed_filter.dart). The species chip
   // is null for "all"; distance sort is resolved lazily from the device GPS.
   String? _selectedSpecies;
+  bool _onlyLost = false;
   FeedSortMode _sortMode = FeedSortMode.newest;
   FeedLocation? _userLocation;
   bool _isLocating = false;
@@ -76,7 +78,7 @@ class _HomePageState extends State<HomePage> {
     } catch (e) {
       // Saved searches are a convenience; a prefs failure must not block the
       // feed from loading.
-      debugPrint('Kay�tl� aramalar y�klenemedi: $e');
+      debugPrint('Kayıtlı aramalar yüklenemedi: $e');
     }
   }
 
@@ -165,7 +167,7 @@ class _HomePageState extends State<HomePage> {
     if (store == null) return;
     final updated = store.remove(search);
     setState(() => _savedSearches = updated);
-    _showSnack('Kay�tl� arama silindi.');
+    _showSnack('Kayıtlı arama silindi.');
   }
 
   /// Applies the active filter and clears the search box, returning the feed
@@ -174,6 +176,7 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       searchController.clear();
       _selectedSpecies = null;
+      _onlyLost = false;
       _sortMode = FeedSortMode.newest;
     });
     filterImages();
@@ -200,7 +203,9 @@ class _HomePageState extends State<HomePage> {
     final mode = _sortMode;
     setState(() {
       filteredList = filterAndSortPets(
-        pets: imageList,
+        pets: _onlyLost
+            ? [for (final pet in imageList) if (pet.isLost) pet]
+            : imageList,
         query: searchController.text,
         species: _selectedSpecies,
         mode: mode,
@@ -241,7 +246,7 @@ class _HomePageState extends State<HomePage> {
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        debugPrint('Konum izni verilmedi; mesafe s�ralamas� yap�lamayacak.');
+        debugPrint('Konum izni verilmedi; mesafe sıralaması yapılamayacak.');
         return;
       }
       final position = await Geolocator.getCurrentPosition(
@@ -252,7 +257,7 @@ class _HomePageState extends State<HomePage> {
       );
       _userLocation = FeedLocation(position.latitude, position.longitude);
     } catch (e) {
-      debugPrint('Konum al�namad�: $e');
+      debugPrint('Konum alınamadı: $e');
     } finally {
       if (mounted) {
         setState(() => _isLocating = false);
@@ -401,12 +406,12 @@ class _HomePageState extends State<HomePage> {
                         if (searchController.text.isNotEmpty)
                           IconButton(
                             icon: const Icon(Icons.clear),
-                            tooltip: 'Aramay� temizle',
+                            tooltip: 'Aramayı temizle',
                             onPressed: () => searchController.clear(),
                           ),
                         IconButton(
                           icon: const Icon(Icons.bookmark_border),
-                          tooltip: 'Kay�tl� aramalar',
+                          tooltip: 'Kayıtlı aramalar',
                           onPressed: _showSearchMenu,
                         ),
                       ],
@@ -424,8 +429,22 @@ class _HomePageState extends State<HomePage> {
                           children: [
                             Padding(
                               padding: const EdgeInsets.only(right: 6),
+                              child: FilterChip(
+                                avatar: _onlyLost
+                                    ? null
+                                    : const Icon(Icons.campaign, size: 18),
+                                label: const Text('Kayıp'),
+                                selected: _onlyLost,
+                                onSelected: (selected) {
+                                  setState(() => _onlyLost = selected);
+                                  filterImages();
+                                },
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
                               child: ChoiceChip(
-                                label: const Text('T�m�'),
+                                label: const Text('Tümü'),
                                 selected: _selectedSpecies == null,
                                 onSelected: (_) {
                                   setState(() => _selectedSpecies = null);
@@ -452,7 +471,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                     PopupMenuButton<FeedSortMode>(
                       icon: const Icon(Icons.sort),
-                      tooltip: 'S�ralama',
+                      tooltip: 'Sıralama',
                       initialValue: _sortMode,
                       itemBuilder: (context) => const [
                         PopupMenuItem(
@@ -465,7 +484,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                         PopupMenuItem(
                           value: FeedSortMode.nearest,
-                          child: Text('En yak�n')),
+                          child: Text('En yakın')),
                       ],
                       onSelected: (mode) {
                         setState(() => _sortMode = mode);
@@ -488,9 +507,8 @@ class _HomePageState extends State<HomePage> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 10),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              _buildBottomButton(
+              Expanded(child: _buildBottomButton(
                 context,
                 'Ana Sayfa',
                 Icons.home,
@@ -501,8 +519,8 @@ class _HomePageState extends State<HomePage> {
                     MaterialPageRoute(builder: (context) => const HomePage()),
                   );
                 },
-              ),
-              _buildBottomButton(
+              )),
+              Expanded(child: _buildBottomButton(
                 context,
                 'Market',
                 Icons.shopping_cart,
@@ -513,9 +531,10 @@ class _HomePageState extends State<HomePage> {
                     MaterialPageRoute(builder: (context) => const ShopPage()),
                   );
                 },
-              ),
+              )),
               // Messages tab with badge
-              Stack(
+              Expanded(child: Stack(
+                fit: StackFit.passthrough,
                 clipBehavior: Clip.none,
                 children: [
                   _buildBottomButton(
@@ -535,11 +554,12 @@ class _HomePageState extends State<HomePage> {
                     },
                   ),
                   if (_unreadMessagesCount > 0)
-                    _animatedCountBadge(_unreadMessagesCount, right: -4, top: -4),
+                    _animatedCountBadge(_unreadMessagesCount, right: 12, top: -4),
                 ],
-              ),
+              )),
               // Notifications tab with badge
-              Stack(
+              Expanded(child: Stack(
+                fit: StackFit.passthrough,
                 clipBehavior: Clip.none,
                 children: [
                   _buildBottomButton(
@@ -555,10 +575,10 @@ class _HomePageState extends State<HomePage> {
                     },
                   ),
                   if (_unreadNotificationsCount > 0)
-                    _animatedCountBadge(_unreadNotificationsCount, right: -4, top: -4),
+                    _animatedCountBadge(_unreadNotificationsCount, right: 12, top: -4),
                 ],
-              ),
-              _buildBottomButton(
+              )),
+              Expanded(child: _buildBottomButton(
                 context,
                 'Hesap',
                 Icons.person,
@@ -569,7 +589,7 @@ class _HomePageState extends State<HomePage> {
                     MaterialPageRoute(builder: (context) => const AccountPage()),
                   );
                 },
-              ),
+              )),
             ],
           ),
         ),
@@ -602,7 +622,7 @@ class _HomePageState extends State<HomePage> {
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
-                          'Kay�tl� Aramalar',
+                          'Kayıtlı Aramalar',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -626,8 +646,8 @@ class _HomePageState extends State<HomePage> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                     child: Text(
-                      'Hen�z kay�tl� araman�z yok. Be�endi�iniz bir aramay� '
-                      'veya filtreyi a�a�daki "Kaydet" d��mesiyle saklayabilirsiniz.',
+                      'Henüz kayıtlı aramanız yok. Beğendiğiniz bir aramayı '
+                      'veya filtreyi yukarıdaki "Kaydet" düğmesiyle saklayabilirsiniz.',
                       style: TextStyle(color: scheme.onSurfaceVariant),
                     ),
                   )
@@ -642,7 +662,7 @@ class _HomePageState extends State<HomePage> {
                           leading: Icon(Icons.search, color: scheme.primary),
                           title: Text(
                             search.query.isEmpty
-                                ? (search.species ?? 'T�m�')
+                                ? (search.species ?? 'Tümü')
                                 : search.query,
                           ),
                           subtitle: Text(_describeSearch(search)),
@@ -673,10 +693,10 @@ class _HomePageState extends State<HomePage> {
   /// Human-readable summary of a saved search's species + sort.
   String _describeSearch(SavedSearch search) {
     final parts = <String>[
-      if (search.species != null) search.species! else 'T�m t�rler',
+      if (search.species != null) search.species! else 'Tüm türler',
       switch (search.sortMode) {
         'oldest' => 'en eski',
-        'nearest' => 'en yak�n',
+        'nearest' => 'en yakın',
         _ => 'en yeni',
       },
     ];
@@ -700,7 +720,9 @@ class _HomePageState extends State<HomePage> {
       );
     } else if (filteredList.isEmpty) {
       final isSearching =
-          searchController.text.isNotEmpty || _selectedSpecies != null;
+          searchController.text.isNotEmpty ||
+          _selectedSpecies != null ||
+          _onlyLost;
       content = _buildStatusView(
         context,
         icon: isSearching ? Icons.search_off : Icons.pets,
@@ -960,6 +982,23 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         SizedBox(height: 8),
+        if (imageInfo.isLost)
+          Container(
+            margin: const EdgeInsets.only(bottom: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.error,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              'KAYIP',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).colorScheme.onError,
+              ),
+            ),
+          ),
         Text(
           imageInfo.title,
           style: TextStyle(
@@ -1035,17 +1074,23 @@ class _HomePageState extends State<HomePage> {
     Color color,
     VoidCallback onPressed,
   ) {
-    return ElevatedButton(
+    // Icon above label: side by side, five entries were wider than a phone and
+    // "Hesap" ended up off screen.
+    return TextButton(
       onPressed: onPressed,
-      style: ElevatedButton.styleFrom(
-        foregroundColor: Theme.of(context).colorScheme.onPrimary,
-        backgroundColor: Theme.of(context).colorScheme.primary,
+      style: TextButton.styleFrom(
+        foregroundColor: color,
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon),
-          const SizedBox(width: 8),
-          Text(label),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(label, maxLines: 1, style: const TextStyle(fontSize: 12)),
+          ),
         ],
       ),
     );
@@ -1143,6 +1188,9 @@ class ImageInfo implements FeedPetInfo {  @override
   @override
   final double? longitude;
 
+  /// A lost-pet notice instead of an adoption listing.
+  final bool isLost;
+
   ImageInfo(
     this.id,
     this.imagePath,
@@ -1152,6 +1200,7 @@ class ImageInfo implements FeedPetInfo {  @override
     this.location = '',
     this.latitude,
     this.longitude,
+    this.isLost = false,
   });
 }
 
@@ -1172,6 +1221,8 @@ Future<List<ImageInfo>> fetchImageDataFromFirestore() async {
         debugPrint('Pet ${doc.id} eksik alan içeriyor, atlandı.');
         continue;
       }
+      // The search is over: the notice only stays visible to its owner.
+      if (LostPet.isFound(data)) continue;
       final rawTimestamp = data['timestamp'];
       final timestamp = rawTimestamp is Timestamp
           ? rawTimestamp.toDate()
@@ -1189,6 +1240,7 @@ Future<List<ImageInfo>> fetchImageDataFromFirestore() async {
         location: data['location']?.toString() ?? '',
         latitude: rawLat is num ? rawLat.toDouble() : null,
         longitude: rawLng is num ? rawLng.toDouble() : null,
+        isLost: LostPet.isLost(data),
       ));
     }
   } catch (e) {

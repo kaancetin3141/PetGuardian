@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:petguardian/auth/login_page.dart';
+import 'package:petguardian/health/health_book_page.dart';
+import 'package:petguardian/health/pet_health.dart';
 import 'package:petguardian/pages/home_page.dart';
 import 'package:petguardian/pages/shop_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -193,147 +195,181 @@ class _AccountPageState extends State<AccountPage> {
         elevation: 0,
         automaticallyImplyLeading: false, // Geri Dön butonunu iptal eder
       ),
+      // Scrolls: the buttons no longer fit under the photo on small phones.
       body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            GestureDetector(
-              onTap: _pickImage,
-              child: CircleAvatar(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                foregroundImage: _imageUrl != null && _imageUrl!.isNotEmpty
-                    ? NetworkImage(_imageUrl!)
-                    : null,
-                // A stale cached URL (image deleted from Storage, or offline
-                // first load) would otherwise surface as an unhandled
-                // exception; drop the reference so the icon placeholder shows.
-                onForegroundImageError: (exception, stackTrace) {
-                  debugPrint('Profil resmi yüklenemedi: $exception');
-                  if (mounted) {
-                    setState(() => _imageUrl = null);
-                  }
-                },
-                radius: 100,
-                child: Stack(
-                  children: [
-                    Positioned(
-                      right: 25,
-                      bottom: -1,
-                      child: IconButton(
-                        icon: const Icon(Icons.add_a_photo),
-                        color: Colors.white,
-                        onPressed: _pickImage,
-                      ),
-                    ),
-                    if (_imageUrl == null || _imageUrl!.isEmpty)
-                      const Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 32,
-                        child: Icon(
-                          Icons.person,
-                          size: 150,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              GestureDetector(
+                onTap: _pickImage,
+                child: CircleAvatar(
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  foregroundImage: _imageUrl != null && _imageUrl!.isNotEmpty
+                      ? NetworkImage(_imageUrl!)
+                      : null,
+                  // A stale cached URL (image deleted from Storage, or offline
+                  // first load) would otherwise surface as an unhandled
+                  // exception; drop the reference so the icon placeholder shows.
+                  onForegroundImageError: (exception, stackTrace) {
+                    debugPrint('Profil resmi yüklenemedi: $exception');
+                    if (mounted) {
+                      setState(() => _imageUrl = null);
+                    }
+                  },
+                  radius: 100,
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        right: 25,
+                        bottom: -1,
+                        child: IconButton(
+                          icon: const Icon(Icons.add_a_photo),
                           color: Colors.white,
+                          onPressed: _pickImage,
                         ),
                       ),
+                      if (_imageUrl == null || _imageUrl!.isEmpty)
+                        const Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 32,
+                          child: Icon(
+                            Icons.person,
+                            size: 150,
+                            color: Colors.white,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                _fullName ?? 'İsim Soyisim',
+                style: const TextStyle(fontSize: 24),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                user?.email ?? 'E-posta Adresi',
+                style: const TextStyle(fontSize: 16),
+              ),
+              SizedBox(height: 32),
+              ElevatedButton(
+                onPressed: _isLoggingOut ? null : _signOut,
+                style: ElevatedButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                ),
+                child: _isLoggingOut
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(
+                              valueColor:
+                                  AlwaysStoppedAnimation<Color>(
+                                Theme.of(context).colorScheme.onPrimary,
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: 8),
+                          Text('Çıkış Yapılıyor'),
+                        ],
+                      )
+                    : const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.logout),
+                          SizedBox(width: 5),
+                          Text('Çıkış Yap'),
+                        ],
+                      ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const AddPetPage()),
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                ),
+                child: const Text('Evcil Hayvan Ekle'),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const AddPetPage(lost: true),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.campaign),
+                label: const Text('Kayıp İlanı Ver'),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: () {
+                  final uid = FirebaseAuth.instance.currentUser?.uid;
+                  if (uid == null) return;
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => HealthBookPage(
+                        store: PetHealthStore(FirebaseFirestore.instance, uid),
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.medical_information),
+                label: const Text('Sağlık Defteri'),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const DeletePetPage()),
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                ),
+                child: const Text('Evcil Hayvanı Sil veya Düzenle'),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const SettingsPage()),
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.settings_accessibility),
+                    SizedBox(width: 8),
+                    Text('Profil Ayarları'),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              _fullName ?? 'İsim Soyisim',
-              style: const TextStyle(fontSize: 24),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              user?.email ?? 'E-posta Adresi',
-              style: const TextStyle(fontSize: 16),
-            ),
-            SizedBox(height: 32),
-            ElevatedButton(
-              onPressed: _isLoggingOut ? null : _signOut,
-              style: ElevatedButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                backgroundColor: Theme.of(context).colorScheme.primary,
-              ),
-              child: _isLoggingOut
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(
-                              Theme.of(context).colorScheme.onPrimary,
-                            ),
-                          ),
-                        ),
-                        SizedBox(width: 8),
-                        Text('Çıkış Yapılıyor'),
-                      ],
-                    )
-                  : const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.logout),
-                        SizedBox(width: 5),
-                        Text('Çıkış Yap'),
-                      ],
-                    ),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const AddPetPage()),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                backgroundColor: Theme.of(context).colorScheme.primary,
-              ),
-              child: const Text('Evcil Hayvan Ekle'),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const DeletePetPage()),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                backgroundColor: Theme.of(context).colorScheme.primary,
-              ),
-              child: const Text('Evcil Hayvanı Sil veya Düzenle'),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const SettingsPage()),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                backgroundColor: Theme.of(context).colorScheme.primary,
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.settings_accessibility),
-                  SizedBox(width: 8),
-                  Text('Profil Ayarları'),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: BottomAppBar(

@@ -11,11 +11,17 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../health/pet_health.dart' show dayKey;
+import '../stuff/formatters.dart';
 import '../stuff/image_helper.dart';
+import '../stuff/lost_pet.dart';
 import './map_screen.dart';
 
 class AddPetPage extends StatefulWidget {
-  const AddPetPage({super.key});
+  const AddPetPage({super.key, this.lost = false});
+
+  /// Creates a lost-pet notice instead of an adoption listing.
+  final bool lost;
 
   @override
   State<AddPetPage> createState() => _AddPetPageState();
@@ -40,6 +46,8 @@ class _AddPetPageState extends State<AddPetPage> {
   String? userUID;
   final firebaseAuth = FirebaseAuth.instance;
 
+  DateTime _lostDate = DateTime.now();
+
   bool _isUploading = false;
   bool _isLoadingMap = false;
 
@@ -58,7 +66,7 @@ class _AddPetPageState extends State<AddPetPage> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Evcil Hayvan Ekle'),
+        title: Text(widget.lost ? 'Kayıp İlanı Ver' : 'Evcil Hayvan Ekle'),
         centerTitle: true,
       ),
       body: Center(
@@ -118,16 +126,25 @@ class _AddPetPageState extends State<AddPetPage> {
                   const ['Aşıları Tam', 'Aşıları Eksik', 'Bilinmiyor'],
                 ),
                 const SizedBox(height: 16),
-                _buildDropdown(
-                  _adoptionController,
-                  'Sahiplendirme Durumu',
-                  (String? newValue) => setState(() => _adoptionController = newValue),
-                  const [
-                    'Daha Önce Sahiplendirildi',
-                    'Daha Önce Sahiplendirilmedi',
-                    'Bilinmiyor',
-                  ],
-                ),
+                if (!widget.lost)
+                  _buildDropdown(
+                    _adoptionController,
+                    'Sahiplendirme Durumu',
+                    (String? newValue) => setState(() => _adoptionController = newValue),
+                    const [
+                      'Daha Önce Sahiplendirildi',
+                      'Daha Önce Sahiplendirilmedi',
+                      'Bilinmiyor',
+                    ],
+                  )
+                else
+                  OutlinedButton.icon(
+                    onPressed: _isUploading ? null : _pickLostDate,
+                    icon: const Icon(Icons.event),
+                    label: Text(
+                      'Kaybolduğu gün: ${AppFormatters.dayHeader(_lostDate)}',
+                    ),
+                  ),
                 const SizedBox(height: 16),
                 _buildTextField('Hayvanın Türü (ırk)', _typeController),
                 const SizedBox(height: 16),
@@ -141,7 +158,13 @@ class _AddPetPageState extends State<AddPetPage> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                _buildTextField('Not', _noteController, maxLines: 4),
+                _buildTextField(
+                  widget.lost
+                      ? 'Ayırt edici özellikler (tasma, leke, huy)'
+                      : 'Not',
+                  _noteController,
+                  maxLines: 4,
+                ),
                 const SizedBox(height: 16),
                 _buildLocationSection(scheme),
                 const SizedBox(height: 24),
@@ -269,6 +292,17 @@ class _AddPetPageState extends State<AddPetPage> {
     }
   }
 
+  Future<void> _pickLostDate() async {
+    final today = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _lostDate,
+      firstDate: DateTime(today.year - 2),
+      lastDate: today,
+    );
+    if (picked != null && mounted) setState(() => _lostDate = picked);
+  }
+
   Future<void> _selectLocation() async {
     // permission_handler has no web implementation; the browser prompts for
     // geolocation itself, so only ask on mobile.
@@ -362,7 +396,11 @@ class _AddPetPageState extends State<AddPetPage> {
                 )
               : const Icon(Icons.location_on_outlined),
           label: Text(
-            _selectedLatLng == null ? 'Konum Seç' : 'Konumu Değiştir',
+            _selectedLatLng != null
+                ? 'Konumu Değiştir'
+                : widget.lost
+                    ? 'Son Görüldüğü Yeri Seç'
+                    : 'Konum Seç',
           ),
         ),
         AnimatedSwitcher(
@@ -419,7 +457,7 @@ class _AddPetPageState extends State<AddPetPage> {
       if (_genderController == null) 'Cinsiyet',
       if (_chipController == null) 'Çip Durumu',
       if (_vaccineController == null) 'Aşı Durumu',
-      if (_adoptionController == null) 'Sahiplendirme',
+      if (!widget.lost && _adoptionController == null) 'Sahiplendirme',
       if (_typeController.text.trim().isEmpty) 'Hayvanın Türü',
       if (_phoneNumberController.text.trim().isEmpty) 'Telefon',
       if (_selectedLocation == null) 'Konum',
@@ -500,7 +538,8 @@ class _AddPetPageState extends State<AddPetPage> {
         'age': _ageController.text.trim(),
         'gender': _genderController,
         'vaccine': _vaccineController,
-        'adoption': _adoptionController,
+        // The edit form requires a value, so a notice gets the neutral one.
+        'adoption': _adoptionController ?? 'Bilinmiyor',
         'chip': _chipController,
         'type': _typeController.text.trim(),
         'note': _noteController.text.trim(),
@@ -508,6 +547,11 @@ class _AddPetPageState extends State<AddPetPage> {
         'userUID': user.uid,
         'fullName': fullName ?? '',
         'location': _selectedLocation ?? '',
+        if (widget.lost) ...{
+          LostPet.typeField: LostPet.lostType,
+          LostPet.dateField: dayKey(_lostDate),
+          LostPet.foundField: false,
+        },
       };
 
       if (_selectedLatLng != null) {
