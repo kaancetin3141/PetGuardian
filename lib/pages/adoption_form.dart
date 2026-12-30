@@ -27,6 +27,23 @@ class AdoptionAnswers {
       'Deneyim: $experience\n'
       'Günde yalnız kalacağı süre: $aloneHours\n\n'
       '${reason.trim()}';
+
+  /// [toMessage] metnini yanıtlara geri çevirir. Yönlendirmeli form gelmeden
+  /// önce yazılmış serbest metinlerde null döner.
+  static AdoptionAnswers? tryParse(String message) {
+    final match = RegExp(
+      r'^Ev: (.*)\nEvdeki diğer hayvanlar: (.*)\nDeneyim: (.*)\n'
+      r'Günde yalnız kalacağı süre: (.*)\n\n([\s\S]*)$',
+    ).firstMatch(message);
+    if (match == null) return null;
+    return AdoptionAnswers(
+      home: match[1]!,
+      otherPets: match[2]!,
+      experience: match[3]!,
+      aloneHours: match[4]!,
+      reason: match[5]!,
+    );
+  }
 }
 
 const _homes = ['Apartman dairesi', 'Bahçeli ev', 'Çiftlik veya köy evi'];
